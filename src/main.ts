@@ -152,8 +152,9 @@ async function bootstrap(): Promise<void> {
   document.addEventListener(
     'touchmove',
     (e) => {
-      const target = e.target as Element | null;
-      if (!target || !target.closest('.sandbox-elements, .sandbox-palette')) {
+      const raw = e.target as Node | null;
+      const el = raw instanceof Element ? raw : raw?.parentElement ?? null;
+      if (!el || !el.closest('.sandbox-elements, .sandbox-palette')) {
         e.preventDefault();
       }
     },
