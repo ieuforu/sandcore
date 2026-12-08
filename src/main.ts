@@ -40,13 +40,25 @@ async function bootstrap(): Promise<void> {
   let brushIndex = 1;
   let cavernSeed = 1337;
 
-  // Input & pointer state
+  // Input & multi-touch pointer state
   const keys = new Set<string>();
   let pointerDownLeft = false;
   let pointerDownRight = false;
+  let queuedTapCast = false;
+  let queuedTapPaint = false;
+  let queuedTapHover = false;
   let pointerGridX = 175;
   let pointerGridY = 196;
   let pointerInside = false;
+
+  // Independent multi-touch pointer tracking (bottom-left pads vs canvas aim/cast)
+  let touchUiEnabled = false;
+  let touchLeft = false;
+  let touchRight = false;
+  let touchHover = false;
+  let movePointerId: number | null = null;
+  let hoverPointerId: number | null = null;
+  let canvasPointerId: number | null = null;
 
   const hud = new HudController({
     onSelectSpell(spell) {
@@ -94,7 +106,113 @@ async function bootstrap(): Promise<void> {
   hud.setActiveSpell(activeSpell);
   hud.setBrushLabel(BRUSH_SIZES[brushIndex].label);
 
+  // Enable touch pads ONLY on coarse-pointer devices or upon receiving a real touch pointer event
+  const enableTouchUi = (): void => {
+    if (touchUiEnabled) return;
+    touchUiEnabled = true;
+    hud.setTouchUi(true);
+    renderer.resize();
+  };
+
+  const coarseQuery = window.matchMedia('(pointer: coarse)');
+  if (coarseQuery.matches) {
+    enableTouchUi();
+  }
+  coarseQuery.addEventListener?.('change', (ev) => {
+    if (ev.matches) enableTouchUi();
+  });
+
+  // Unlock Web Audio cleanly on first touch anywhere
+  window.addEventListener(
+    'touchstart',
+    () => {
+      audio.unlock();
+      enableTouchUi();
+    },
+    { passive: true },
+  );
+
   window.addEventListener('resize', () => renderer.resize());
+  window.addEventListener('orientationchange', () => {
+    setTimeout(() => renderer.resize(), 60);
+  });
+
+  // Bottom-left multi-touch movement pad (supports smooth thumb slide between ◀ and ▶)
+  const touchMovePad = document.getElementById('touch-move-pad')!;
+  const touchHoverBtn = document.getElementById('btn-touch-hover')!;
+
+  const updateMovePadDirection = (clientX: number): void => {
+    const rect = touchMovePad.getBoundingClientRect();
+    const isLeft = clientX < rect.left + rect.width * 0.5;
+    touchLeft = isLeft;
+    touchRight = !isLeft;
+    hud.setTouchPadVisual(touchLeft, touchRight, touchHover);
+  };
+
+  touchMovePad.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    audio.unlock();
+    if (e.pointerType === 'touch') enableTouchUi();
+    if (movePointerId !== null) return;
+    movePointerId = e.pointerId;
+    try {
+      touchMovePad.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore synthetic pointer capture failure
+    }
+    updateMovePadDirection(e.clientX);
+  });
+
+  touchMovePad.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== movePointerId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    updateMovePadDirection(e.clientX);
+  });
+
+  const releaseMovePad = (e: PointerEvent): void => {
+    if (e.pointerId !== movePointerId) return;
+    e.stopPropagation();
+    movePointerId = null;
+    touchLeft = false;
+    touchRight = false;
+    hud.setTouchPadVisual(false, false, touchHover);
+  };
+
+  touchMovePad.addEventListener('pointerup', releaseMovePad);
+  touchMovePad.addEventListener('pointercancel', releaseMovePad);
+  touchMovePad.addEventListener('lostpointercapture', releaseMovePad);
+
+  // Independent multi-touch ▲ HOVER button
+  touchHoverBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    audio.unlock();
+    if (e.pointerType === 'touch') enableTouchUi();
+    if (hoverPointerId !== null) return;
+    hoverPointerId = e.pointerId;
+    try {
+      touchHoverBtn.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore synthetic pointer capture failure
+    }
+    touchHover = true;
+    queuedTapHover = true;
+    hud.setTouchPadVisual(touchLeft, touchRight, true);
+  });
+
+  const releaseHoverBtn = (e: PointerEvent): void => {
+    if (e.pointerId !== hoverPointerId) return;
+    e.stopPropagation();
+    hoverPointerId = null;
+    touchHover = false;
+    hud.setTouchPadVisual(touchLeft, touchRight, false);
+  };
+
+  touchHoverBtn.addEventListener('pointerup', releaseHoverBtn);
+  touchHoverBtn.addEventListener('pointercancel', releaseHoverBtn);
+  touchHoverBtn.addEventListener('lostpointercapture', releaseHoverBtn);
 
   // Pointer mapping to 480x272 simulation coordinates
   const updatePointerCoords = (e: PointerEvent): void => {
@@ -109,31 +227,62 @@ async function bootstrap(): Promise<void> {
 
   canvas.addEventListener('pointerdown', (e) => {
     audio.unlock();
+    const isTouch = e.pointerType === 'touch';
+    if (isTouch) {
+      e.preventDefault();
+      enableTouchUi();
+      if (canvasPointerId !== null) return;
+      canvasPointerId = e.pointerId;
+    }
     updatePointerCoords(e);
-    canvas.setPointerCapture(e.pointerId);
-    if (e.button === 2) {
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore synthetic pointer capture failure
+    }
+    if (!isTouch && e.button === 2) {
       pointerDownRight = true;
     } else {
       pointerDownLeft = true;
+      if (sandboxMode) queuedTapPaint = true;
+      else queuedTapCast = true;
     }
   });
 
   canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') {
+      if (e.pointerId !== canvasPointerId) return;
+      e.preventDefault();
+    }
     updatePointerCoords(e);
   });
 
-  canvas.addEventListener('pointerup', (e) => {
+  const releaseCanvasPointer = (e: PointerEvent): void => {
+    if (e.pointerType === 'touch') {
+      if (e.pointerId !== canvasPointerId) return;
+      canvasPointerId = null;
+      pointerDownLeft = false;
+      pointerInside = false;
+      return;
+    }
     if (e.button === 2) pointerDownRight = false;
     else pointerDownLeft = false;
+  };
+
+  canvas.addEventListener('pointerup', releaseCanvasPointer);
+  canvas.addEventListener('pointercancel', releaseCanvasPointer);
+  canvas.addEventListener('lostpointercapture', (e) => {
+    if (e.pointerType === 'touch' && e.pointerId === canvasPointerId) {
+      canvasPointerId = null;
+      pointerDownLeft = false;
+      pointerInside = false;
+    }
   });
 
-  canvas.addEventListener('pointercancel', () => {
-    pointerDownLeft = false;
-    pointerDownRight = false;
-  });
-
-  canvas.addEventListener('pointerleave', () => {
-    pointerInside = false;
+  canvas.addEventListener('pointerleave', (e) => {
+    if (e.pointerType !== 'touch') {
+      pointerInside = false;
+    }
   });
 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -215,6 +364,16 @@ async function bootstrap(): Promise<void> {
     keys.clear();
     pointerDownLeft = false;
     pointerDownRight = false;
+    queuedTapCast = false;
+    queuedTapPaint = false;
+    queuedTapHover = false;
+    touchLeft = false;
+    touchRight = false;
+    touchHover = false;
+    movePointerId = null;
+    hoverPointerId = null;
+    canvasPointerId = null;
+    hud.setTouchPadVisual(false, false, false);
   });
 
   // Main Fixed-Timestep 60Hz Loop + Real Measured Telemetry
@@ -242,6 +401,8 @@ async function bootstrap(): Promise<void> {
       wasmMs: Number(smoothedWasmMs.toFixed(3)),
       activeSpell,
       sandboxMode,
+      sandboxMaterial,
+      touchUi: touchUiEnabled,
       player: {
         x: Number(sim.player[0].toFixed(1)),
         y: Number(sim.player[1].toFixed(1)),
@@ -257,19 +418,25 @@ async function bootstrap(): Promise<void> {
     lastFrameMs = nowMs;
     accumulator += Math.min(rawDelta, 50);
 
-    // Build player input bitmask
-    let mask = 0;
-    if (keys.has('KeyA') || keys.has('ArrowLeft')) mask |= INPUT.LEFT;
-    if (keys.has('KeyD') || keys.has('ArrowRight')) mask |= INPUT.RIGHT;
-    if (keys.has('KeyW') || keys.has('Space') || keys.has('ArrowUp')) mask |= INPUT.JUMP;
-    if (!sandboxMode && pointerDownLeft) mask |= INPUT.CAST;
-
-    // Step simulation at deterministic 60Hz
+    // Step simulation at deterministic 60Hz (consume queued quick taps inside loop for 120Hz safety)
     while (accumulator >= FIXED_DT) {
-      if (sandboxMode && (pointerDownLeft || pointerDownRight)) {
+      let mask = 0;
+      if (keys.has('KeyA') || keys.has('ArrowLeft') || touchLeft) mask |= INPUT.LEFT;
+      if (keys.has('KeyD') || keys.has('ArrowRight') || touchRight) mask |= INPUT.RIGHT;
+      if (keys.has('KeyW') || keys.has('Space') || keys.has('ArrowUp') || touchHover || queuedTapHover) {
+        mask |= INPUT.JUMP;
+        queuedTapHover = false;
+      }
+      if (!sandboxMode && (pointerDownLeft || queuedTapCast)) {
+        mask |= INPUT.CAST;
+        queuedTapCast = false;
+      }
+
+      if (sandboxMode && (pointerDownLeft || pointerDownRight || queuedTapPaint)) {
         const radius = BRUSH_SIZES[brushIndex].radius;
         const mat = pointerDownRight ? MAT.EMPTY : sandboxMaterial;
         sim.paintMaterial(Math.round(pointerGridX), Math.round(pointerGridY), mat, radius);
+        queuedTapPaint = false;
       }
 
       const t0 = performance.now();

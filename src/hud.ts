@@ -81,8 +81,15 @@ export class HudController {
   private readonly muteLabel: HTMLElement;
   private readonly sandboxBar: HTMLElement;
   private readonly sandboxElements: HTMLElement;
+  private readonly eraseBtn: HTMLButtonElement;
   private readonly brushBtn: HTMLButtonElement;
   private readonly matButtons: HTMLButtonElement[] = [];
+
+  private readonly touchControls: HTMLElement;
+  private readonly touchLeftBtn: HTMLButtonElement;
+  private readonly touchRightBtn: HTMLButtonElement;
+  private readonly touchHoverBtn: HTMLButtonElement;
+  private touchUi = false;
 
   private readonly telFps: HTMLElement;
   private readonly telCells: HTMLElement;
@@ -109,7 +116,13 @@ export class HudController {
     this.muteLabel = document.getElementById('mute-label')!;
     this.sandboxBar = document.getElementById('sandbox-bar')!;
     this.sandboxElements = document.getElementById('sandbox-elements')!;
+    this.eraseBtn = document.getElementById('btn-erase') as HTMLButtonElement;
     this.brushBtn = document.getElementById('btn-brush-size') as HTMLButtonElement;
+
+    this.touchControls = document.getElementById('touch-controls')!;
+    this.touchLeftBtn = document.getElementById('btn-touch-left') as HTMLButtonElement;
+    this.touchRightBtn = document.getElementById('btn-touch-right') as HTMLButtonElement;
+    this.touchHoverBtn = document.getElementById('btn-touch-hover') as HTMLButtonElement;
 
     this.telFps = document.getElementById('tel-fps')!;
     this.telCells = document.getElementById('tel-cells')!;
@@ -131,6 +144,7 @@ export class HudController {
   private buildSandboxPalette(): void {
     this.sandboxElements.innerHTML = '';
     for (const item of SANDBOX_MATERIALS) {
+      if (item.id === MAT.EMPTY) continue;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'mat-btn';
@@ -154,6 +168,13 @@ export class HudController {
       this.sandboxElements.appendChild(btn);
       this.matButtons.push(btn);
     }
+
+    // Pinned ERASE brush button (always 1-tap accessible on mobile without scrolling)
+    this.eraseBtn.addEventListener('click', () => {
+      this.callbacks.onSelectMaterial(MAT.EMPTY);
+      this.eraseBtn.blur();
+    });
+    this.matButtons.push(this.eraseBtn);
   }
 
   private bindControls(): void {
@@ -218,6 +239,22 @@ export class HudController {
     this.muteLabel.textContent = muted ? 'MUTE' : 'SFX';
   }
 
+  setTouchUi(enabled: boolean): void {
+    if (this.touchUi === enabled) return;
+    this.touchUi = enabled;
+    document.body.classList.toggle('touch-ui', enabled);
+    this.touchControls.hidden = !enabled;
+    if (enabled && performance.now() >= this.reactionHoldUntil) {
+      this.reactionBox.textContent = '[TAP CANVAS TO CAST · ◀▶ MOVE · ▲ HOVER]';
+    }
+  }
+
+  setTouchPadVisual(left: boolean, right: boolean, hover: boolean): void {
+    this.touchLeftBtn.dataset.active = left ? 'true' : 'false';
+    this.touchRightBtn.dataset.active = right ? 'true' : 'false';
+    this.touchHoverBtn.dataset.active = hover ? 'true' : 'false';
+  }
+
   updateHp(hp: number, maxHp: number): void {
     const pct = Math.max(0, Math.min(100, Math.round((hp / Math.max(1, maxHp)) * 100)));
     if (pct === this.lastHp) return;
@@ -262,7 +299,9 @@ export class HudController {
       const hoverName = MAT_NAMES[mat] ?? 'CELL';
       this.reactionBox.textContent = `[CELL: ${hoverName}]`;
     } else {
-      this.reactionBox.textContent = '[A/D MOVE · W HOVER · LMB CAST · 1-4 SPELLS]';
+      this.reactionBox.textContent = this.touchUi
+        ? '[TAP CANVAS TO CAST · ◀▶ MOVE · ▲ HOVER]'
+        : '[A/D MOVE · W HOVER · LMB CAST · 1-4 SPELLS]';
     }
   }
 
@@ -290,6 +329,8 @@ export class HudController {
   clearReaction(nowMs: number): void {
     this.reactionHoldUntil = nowMs;
     this.reactionBox.dataset.tone = 'neutral';
-    this.reactionBox.textContent = '[CAVERN RESET · A/D MOVE · LMB CAST]';
+    this.reactionBox.textContent = this.touchUi
+      ? '[CAVERN RESET · TAP CANVAS TO CAST]'
+      : '[CAVERN RESET · A/D MOVE · LMB CAST]';
   }
 }

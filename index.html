@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
     <meta name="color-scheme" content="dark" />
     <link
       rel="icon"
@@ -178,15 +181,29 @@
         >
           <div class="sandbox-elements" id="sandbox-elements" role="group" aria-label="Materials"></div>
           <span class="toolbar-sep" role="separator" aria-orientation="vertical"></span>
-          <button
-            type="button"
-            class="brush-btn"
-            id="btn-brush-size"
-            aria-label="Cycle brush size"
-            title="Cycle brush radius (S / M / L)"
-          >
-            BRUSH: M
-          </button>
+          <div class="sandbox-actions" role="group" aria-label="Eraser and brush size">
+            <button
+              type="button"
+              class="mat-btn mat-erase"
+              id="btn-erase"
+              data-mat="0"
+              aria-pressed="false"
+              aria-label="Erase material brush"
+              title="Paint ERASE (clear pixels)"
+            >
+              <span class="mat-swatch mat-swatch-erase" aria-hidden="true"></span>
+              <span>ERASE</span>
+            </button>
+            <button
+              type="button"
+              class="brush-btn"
+              id="btn-brush-size"
+              aria-label="Cycle brush size"
+              title="Cycle brush radius (S / M / L)"
+            >
+              BRUSH: M
+            </button>
+          </div>
         </div>
       </header>
 
@@ -208,7 +225,46 @@
         </div>
       </footer>
 
-      <!-- Subtle Controls Hint Bottom-Right -->
+      <!-- Coarse-Pointer Touch Controls (Hidden on desktop; shown only on touch/coarse-pointer devices) -->
+      <div class="touch-controls" id="touch-controls" aria-label="Touch movement controls" hidden>
+        <div
+          class="touch-move-pad"
+          id="touch-move-pad"
+          role="group"
+          aria-label="Move left or right (slide thumb)"
+        >
+          <button
+            type="button"
+            class="touch-pad-half"
+            id="btn-touch-left"
+            data-dir="left"
+            aria-label="Move left"
+          >
+            <span class="touch-glyph" aria-hidden="true">◀</span>
+          </button>
+          <span class="touch-pad-divider" aria-hidden="true"></span>
+          <button
+            type="button"
+            class="touch-pad-half"
+            id="btn-touch-right"
+            data-dir="right"
+            aria-label="Move right"
+          >
+            <span class="touch-glyph" aria-hidden="true">▶</span>
+          </button>
+        </div>
+        <button
+          type="button"
+          class="touch-hover-btn"
+          id="btn-touch-hover"
+          aria-label="Jump and hover"
+        >
+          <span class="touch-glyph" aria-hidden="true">▲</span>
+          <span class="touch-hover-label">HOVER</span>
+        </button>
+      </div>
+
+      <!-- Subtle Controls Hint Bottom-Right (desktop only) -->
       <div class="hud-bottom-right" aria-hidden="true">
         <span>A/D MOVE</span>
         <span>W/SPACE HOVER</span>
