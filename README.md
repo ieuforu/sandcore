@@ -1,5 +1,7 @@
 # SandCore
 
+**Live Demo:** [https://sandcore.selena.ink](https://sandcore.selena.ink)
+
 A browser-based **Zig WASM + Native WebGL2** falling-sand elemental physics pixel dungeon inspired by *Noita*, where every pixel of stone, moss, sand, wood, water, oil, lava, fire, smoke, steam, gunpowder, acid, metal, and glowing embers simulates live at 60 FPS.
 
 ## Controls
