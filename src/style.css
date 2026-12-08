@@ -222,28 +222,37 @@ body {
 
 .util-btn {
   position: relative;
-  display: grid;
-  place-items: center;
-  min-inline-size: 2.65rem;
-  min-block-size: 2.75rem;
-  padding: 0.25rem 0.4rem;
-  background: var(--panel-bg);
-  border: 2px solid #444d60;
-  color: #cdd8ea;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  min-inline-size: 2.15rem;
+  min-block-size: 1.95rem;
+  padding: 0.16rem 0.42rem;
+  background: rgba(11, 14, 22, 0.72);
+  border: 1px solid rgba(132, 148, 174, 0.28);
+  border-radius: 2px;
+  color: rgba(202, 214, 232, 0.78);
   font-family: var(--font-mono);
-  font-size: 0.68rem;
+  font-size: 0.62rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   cursor: pointer;
 }
 
+.util-btn .slot-key {
+  position: static;
+  font-size: 0.56rem;
+  color: rgba(164, 182, 208, 0.6);
+}
+
 .util-btn[aria-pressed='true'] {
   border-color: var(--accent-acid);
   color: #e9ffe0;
-  background: rgba(24, 48, 22, 0.9);
+  background: rgba(22, 46, 20, 0.88);
   box-shadow:
-    inset 0 0 0 1px rgba(132, 255, 92, 0.45),
-    0 0 10px rgba(120, 255, 71, 0.35);
+    inset 0 0 0 1px rgba(132, 255, 92, 0.4),
+    0 0 10px rgba(120, 255, 71, 0.3);
 }
 
 /* --- Sandbox Element Bar --- */

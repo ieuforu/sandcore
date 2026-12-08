@@ -52,7 +52,7 @@ Requires **Zig 0.17.1+**, **Node 22+**, and **pnpm**.
 # Install JS dev dependencies (Vite + TypeScript)
 pnpm install
 
-# Run Zig cellular physics unit tests (9 tests)
+# Run Zig cellular physics unit tests (11 tests)
 zig test wasm/sim.zig
 
 # Compile freestanding Zig WASM kernel -> public/sim.wasm

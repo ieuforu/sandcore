@@ -655,24 +655,24 @@ export fn initCavern(seed: u32) void {
         }
     }
 
-    // 3. Left Cracked Mossy Ledge (x = 3..108, y = 148..268)
-    for (3..109) |x| {
+    // 3. Left Cracked Mossy Ledge (x = 3..106, y = 148..268)
+    for (3..107) |x| {
         const fx = @as(f32, @floatFromInt(x));
         const bump: i32 = @intFromFloat(@sin(fx * 0.14) * 2.0);
         const top_y: usize = @intCast(148 + bump);
-        const edge_recess: usize = if (x > 100) (x - 100) * 2 else 0;
-        for (top_y + edge_recess / 3..269) |y| {
+        const edge_recess: usize = if (x > 99) (x - 99) * 2 else 0;
+        for (top_y + edge_recess / 2..269) |y| {
             setCellInitial(x, y, MAT_STONE);
         }
         // Lush mossy cap
         for (top_y - 3..top_y + 2) |y| {
-            if (x < 106) setCellInitial(x, y, MAT_MOSS_STONE);
+            if (x < 103) setCellInitial(x, y, MAT_MOSS_STONE);
         }
         // Decorative hanging moss tendrils on ledge overhang
-        if (x >= 96 and x <= 105 and (hash2(@intCast(x), 301, seed) & 1) == 0) {
+        if (x >= 96 and x <= 104 and (hash2(@intCast(x), 301, seed) & 1) == 0) {
             const vlen = 4 + (hash2(@intCast(x), 307, seed) % 9);
             for (0..vlen) |dy| {
-                setCellInitial(x, top_y + 2 + dy, MAT_MOSS_STONE);
+                setCellInitial(x, top_y + 3 + dy, MAT_MOSS_STONE);
             }
         }
     }
@@ -706,7 +706,7 @@ export fn initCavern(seed: u32) void {
         }
     }
     // Fill central pool with shimmering water
-    fillRectMat(109, 172, 224, 240, MAT_WATER);
+    fillRectMat(107, 172, 224, 240, MAT_WATER);
 
     // 5. Sloping Wooden Bridge spanning Central-Right Chasm (x = 254..352)
     // From (254, 150) down-right to (350, 198)
@@ -760,35 +760,30 @@ export fn initCavern(seed: u32) void {
     fillRectMat(380, 56, 385, 80, MAT_METAL);
     // Indestructible backing inside top pipe rim so lava stays directed downward
     fillRectMat(382, 56, 438, 59, MAT_BEDROCK);
-    // Clear inner hollow of pipe & seed initial molten lava stream
+    // Clear inner hollow of pipe & seed slender pouring molten lava stream
     fillRectMat(385, 62, 430, 76, MAT_EMPTY);
-    fillRectMat(385, 66, 394, 82, MAT_LAVA);
-    // Seed initial falling lava ribbon from pipe down toward catch-hearth
-    for (82..138) |y| {
-        setCellInitial(388, y, MAT_LAVA);
-        setCellInitial(389, y, MAT_LAVA);
-        if ((y & 3) == 0) setCellInitial(387, y, MAT_LAVA);
+    fillRectMat(386, 68, 394, 78, MAT_LAVA);
+    // Slender initial pouring lava ribbon from pipe down to flat catch-hearth
+    var ly: usize = 80;
+    while (ly < 139) : (ly += 2) {
+        setCellInitial(389, ly, MAT_LAVA);
+        if ((ly & 2) == 0) setCellInitial(390, ly, MAT_LAVA);
     }
 
-    // 7. Mid-Right Oil Basin & Destructible Brick Shelf (x = 346..430, y = 144..152)
-    fillRectMat(346, 144, 432, 153, MAT_STONE);
-    // Thin wooden hatch plug in middle of shelf so fire/bombs breach smoothly into the barrel vault!
-    fillRectMat(366, 144, 379, 152, MAT_WOOD);
+    // 7. Mid-Right Glossy Oil Basin & Contained Molten Lava Hearth (x = 346..430, y = 145..153)
+    fillRectMat(346, 145, 432, 153, MAT_STONE);
+    // Destructible wooden hatch under oil basin so fire/bombs breach smoothly into the barrel vault
+    fillRectMat(356, 146, 372, 153, MAT_WOOD);
     // Left rim of oil basin
-    fillRectMat(346, 134, 352, 144, MAT_STONE);
-    // Right rim of hearth
-    fillRectMat(412, 134, 428, 144, MAT_STONE);
-    // Small stone divider lip separating lava catch-pool (right) from oil basin (left)
-    fillRectMat(380, 138, 383, 144, MAT_STONE);
-    // Fill lava catch-bowl on right of divider
-    fillRectMat(383, 138, 412, 144, MAT_LAVA);
-    // Fill glossy black oil pool on left of divider!
-    fillRectMat(352, 135, 380, 144, MAT_OIL);
-    // Seed gentle initial embers/fire sparks right at lava impact & a small oil seep drip
-    setCellInitial(386, 136, MAT_FIRE);
-    setCellInitial(390, 136, MAT_FIRE);
-    setCellInitial(388, 134, MAT_SMOKE);
-    setCellInitial(389, 130, MAT_SMOKE);
+    fillRectMat(346, 134, 351, 145, MAT_STONE);
+    // Right rim of lava hearth
+    fillRectMat(414, 132, 428, 145, MAT_STONE);
+    // Tall thick stone divider wall keeping molten lava safely separate from oil basin until breached!
+    fillRectMat(378, 128, 384, 146, MAT_STONE);
+    // Flat molten lava hearth pool on right of divider (plenty of headroom below y=128)
+    fillRectMat(384, 140, 414, 145, MAT_LAVA);
+    // Rich glossy black oil basin on left of divider (intact on boot/reset!)
+    fillRectMat(351, 136, 378, 145, MAT_OIL);
 
     // 8. Lower-Right Gunpowder Barrel Vault & Stepped Stone Stairs to Relic Vault
     // Vault mid-floor (destructible brick floor separating barrel chamber from deep relic vault!)
@@ -819,9 +814,9 @@ export fn initCavern(seed: u32) void {
     fillRectMat(0, 0, 3, GRID_H, MAT_BEDROCK);
     fillRectMat(GRID_W - 3, 0, GRID_W, GRID_H, MAT_BEDROCK);
 
-    // 10. Initialize Hooded Pixel Alchemist on Left Mossy Ledge
-    player_state[0] = 84.0; // x
-    player_state[1] = 143.0; // y (feet)
+    // 10. Initialize Hooded Pixel Alchemist on Left Mossy Overlook (matches preview stance!)
+    player_state[0] = 94.0; // x
+    player_state[1] = 144.0; // y (feet)
     player_state[2] = 0.0; // vx
     player_state[3] = 0.0; // vy
     player_state[4] = 100.0; // hp
@@ -1353,17 +1348,20 @@ fn stepCell(x: usize, y: usize) void {
                     if (inBounds(nx, ny)) tryIgniteNeighbor(@intCast(nx), @intCast(ny), 180);
                 }
                 if (y > 0 and materials[idx(x, y - 1)] == MAT_EMPTY) {
-                    setCell(x, y - 1, MAT_FIRE, 245, 22 + (randByte() & 31));
+                    setCell(x, y - 1, MAT_FIRE, 245, 32 + (randByte() & 27));
+                    if (y > 4 and materials[idx(x, y - 2)] == MAT_EMPTY) {
+                        setCell(x, y - 2, if ((randByte() & 2) == 0) MAT_SMOKE else MAT_FIRE, 180, 165 + (randByte() & 63));
+                    }
                 }
-                if (life[i] > 6) {
-                    life[i] -= 6;
+                if (life[i] > 5) {
+                    life[i] -= 5;
                     temp[i] = 220;
                     wakeCell(x, y);
                 } else {
                     if ((randByte() & 1) == 0) {
-                        setCell(x, y, MAT_FIRE, 240, 26 + (randByte() & 31));
+                        setCell(x, y, MAT_FIRE, 240, 34 + (randByte() & 27));
                     } else {
-                        setCell(x, y, MAT_SMOKE, 120, 145 + (randByte() & 85));
+                        setCell(x, y, MAT_SMOKE, 145, 175 + (randByte() & 70));
                     }
                     return;
                 }
@@ -1437,55 +1435,59 @@ fn stepCell(x: usize, y: usize) void {
                     }
                 }
             }
-            // Occasional glowing sparks & rising wisps above open lava surface
+            // Gentle smoke wisps above open molten lava (no stray sparks crossing divider)
             if (y > 0 and materials[idx(x, y - 1)] == MAT_EMPTY) {
                 const r = randByte();
-                if (r < 5) {
-                    setCell(x, y - 1, MAT_FIRE, 240, 14 + (r & 15));
-                } else if (r == 7) {
-                    setCell(x, y - 1, MAT_SMOKE, 110, 120 + (randByte() & 63));
+                if (r == 0) {
+                    setCell(x, y - 1, MAT_SMOKE, 115, 135 + (randByte() & 63));
                 }
             }
 
-            // Viscous slow flow (falls normally, spreads sideways every 3rd tick)
+            // Viscous molten flow that levels flat into a glowing pool instead of stacking into a cone
             if (y + 1 < GRID_H and isPassableForLiquid(materials[idx(x, y + 1)])) {
                 swapCells(x, y, x, y + 1);
                 return;
             }
-            if ((tick_count & 1) == 0) {
-                const dir: i32 = if ((nextRand() & 1) == 0) 1 else -1;
-                const dx1 = @as(i32, @intCast(x)) + dir;
-                const dx2 = @as(i32, @intCast(x)) - dir;
-                if (y + 1 < GRID_H) {
-                    if (inBounds(dx1, @intCast(y + 1)) and isPassableForLiquid(materials[idx(@intCast(dx1), y + 1)])) {
-                        swapCells(x, y, @intCast(dx1), y + 1);
-                        return;
-                    }
-                    if (inBounds(dx2, @intCast(y + 1)) and isPassableForLiquid(materials[idx(@intCast(dx2), y + 1)])) {
-                        swapCells(x, y, @intCast(dx2), y + 1);
-                        return;
-                    }
+            const dir: i32 = if ((nextRand() & 1) == 0) 1 else -1;
+            const dx1 = @as(i32, @intCast(x)) + dir;
+            const dx2 = @as(i32, @intCast(x)) - dir;
+            if (y + 1 < GRID_H) {
+                if (inBounds(dx1, @intCast(y + 1)) and isPassableForLiquid(materials[idx(@intCast(dx1), y + 1)])) {
+                    swapCells(x, y, @intCast(dx1), y + 1);
+                    return;
                 }
-                if ((tick_count & 3) == 0) {
-                    if (inBounds(dx1, @intCast(y)) and isPassableForLiquid(materials[idx(@intCast(dx1), y)])) {
-                        swapCells(x, y, @intCast(dx1), y);
-                        return;
-                    }
-                    if (inBounds(dx2, @intCast(y)) and isPassableForLiquid(materials[idx(@intCast(dx2), y)])) {
-                        swapCells(x, y, @intCast(dx2), y);
-                        return;
-                    }
+                if (inBounds(dx2, @intCast(y + 1)) and isPassableForLiquid(materials[idx(@intCast(dx2), y + 1)])) {
+                    swapCells(x, y, @intCast(dx2), y + 1);
+                    return;
                 }
             }
-            // Keep resting lava gently alive for flickering sparks
+            if ((tick_count & 1) == 0) {
+                var dist: i32 = 1;
+                var best_x: i32 = @intCast(x);
+                while (dist <= 2) : (dist += 1) {
+                    const tx = @as(i32, @intCast(x)) + dir * dist;
+                    if (!inBounds(tx, @intCast(y))) break;
+                    if (isPassableForLiquid(materials[idx(@intCast(tx), y)])) {
+                        best_x = tx;
+                    } else break;
+                }
+                if (best_x != @as(i32, @intCast(x))) {
+                    swapCells(x, y, @intCast(best_x), y);
+                    return;
+                }
+                if (inBounds(dx2, @intCast(y)) and isPassableForLiquid(materials[idx(@intCast(dx2), y)])) {
+                    swapCells(x, y, @intCast(dx2), y);
+                    return;
+                }
+            }
             if ((randByte() & 15) == 0) wakeCell(x, y);
         },
 
         MAT_WOOD => {
             if (temp[i] >= 130) {
                 pushEvent(EVT_WOOD_IGNITED, @floatFromInt(x), @floatFromInt(y), 1.0);
-                // Burn! Emit fire & smoke, spread heat to adjacent wood/oil/gunpowder
-                if ((randByte() & 3) == 0) {
+                // Burn! Emit dense cohesive flame tongues & billowing smoke puffs
+                if ((randByte() & 1) == 0) {
                     const n4 = [4][2]i32{ .{ 0, -1 }, .{ 1, 0 }, .{ -1, 0 }, .{ 0, 1 } };
                     for (n4) |d| {
                         const nx = @as(i32, @intCast(x)) + d[0];
@@ -1495,17 +1497,25 @@ fn stepCell(x: usize, y: usize) void {
                         const uy: usize = @intCast(ny);
                         const nm = materials[idx(ux, uy)];
                         if (nm == MAT_EMPTY) {
-                            if (d[1] == -1 and (randByte() & 1) == 0) {
-                                setCell(ux, uy, MAT_FIRE, 245, 22 + (randByte() & 31));
-                            } else if ((randByte() & 7) == 0) {
-                                setCell(ux, uy, MAT_SMOKE, 100, 165 + (randByte() & 75));
+                            if (d[1] == -1) {
+                                setCell(ux, uy, MAT_FIRE, 245, 32 + (randByte() & 27));
+                                // Spawn a cohesive 2nd flame pixel & upper smoke puff
+                                if (uy > 4 and materials[idx(ux, uy - 1)] == MAT_EMPTY) {
+                                    if ((randByte() & 3) == 0) {
+                                        setCell(ux, uy - 1, MAT_SMOKE, 145, 185 + (randByte() & 63));
+                                    } else {
+                                        setCell(ux, uy - 1, MAT_FIRE, 235, 24 + (randByte() & 23));
+                                    }
+                                }
+                            } else if ((randByte() & 3) == 0) {
+                                setCell(ux, uy, MAT_SMOKE, 130, 175 + (randByte() & 63));
                             }
                         } else if (nm == MAT_WATER) {
                             temp[i] = 20;
                             setCell(ux, uy, MAT_STEAM, 90, 80);
                             return;
                         } else {
-                            tryIgniteNeighbor(ux, uy, 95);
+                            tryIgniteNeighbor(ux, uy, 80);
                         }
                     }
                 }
@@ -1585,15 +1595,15 @@ fn stepCell(x: usize, y: usize) void {
 
         MAT_FIRE => {
             if (life[i] <= 2) {
-                if ((randByte() & 3) == 0) {
-                    setCell(x, y, MAT_SMOKE, 95, 130 + (randByte() & 95));
+                if ((randByte() & 1) == 0) {
+                    setCell(x, y, MAT_SMOKE, 130, 165 + (randByte() & 75));
                 } else {
                     setCell(x, y, MAT_EMPTY, 0, 0);
                 }
                 return;
             }
-            life[i] -|= 2 + (randByte() & 1);
-            temp[i] = @intCast(@min(@as(u16, 255), @as(u16, 160) + @as(u16, life[i]) * 2));
+            life[i] -|= 1 + (randByte() & 1);
+            temp[i] = @intCast(@min(@as(u16, 255), @as(u16, 150) + @as(u16, life[i]) * 2));
             wakeCell(x, y);
 
             // Ignite neighbors
@@ -1613,10 +1623,11 @@ fn stepCell(x: usize, y: usize) void {
                 }
             }
 
-            // Rise & flicker upward
+            // Cohesive flame tongues rising with gentle wave curl
             if (y > 3) {
-                const jitter: i32 = @as(i32, @intCast(randRange(3))) - 1;
-                const tx = @as(i32, @intCast(x)) + jitter;
+                const wave_dir: i32 = if ((((y / 6) + (tick_count / 6)) & 1) == 0) 1 else -1;
+                const drift: i32 = if ((randByte() & 3) == 0) wave_dir else 0;
+                const tx = @as(i32, @intCast(x)) + drift;
                 if (inBounds(tx, @intCast(y - 1))) {
                     const tm = materials[idx(@intCast(tx), y - 1)];
                     if (tm == MAT_EMPTY or tm == MAT_SMOKE) {
@@ -1637,18 +1648,24 @@ fn stepCell(x: usize, y: usize) void {
                 return;
             }
             if ((tick_count & 1) == 0) life[i] -= 1;
-            if (temp[i] > 0) temp[i] -= 1;
+            if (temp[i] > 0 and (tick_count & 1) == 0) temp[i] -= 1;
             wakeCell(x, y);
 
-            if (y > 3) {
-                const jitter: i32 = @as(i32, @intCast(randRange(3))) - 1;
-                const tx = @as(i32, @intCast(x)) + jitter;
+            // Rise coherently in billowing plumes (spatial curl field prevents single-pixel scatter!)
+            if (y > 3 and (tick_count & 1) == 0) {
+                const curl_band = ((y / 12) + (x / 18) + (tick_count / 16)) & 3;
+                const drift: i32 = if (curl_band == 0) 1 else if (curl_band == 2) -1 else 0;
+                const tx = @as(i32, @intCast(x)) + drift;
                 if (inBounds(tx, @intCast(y - 1)) and materials[idx(@intCast(tx), y - 1)] == MAT_EMPTY) {
                     swapCells(x, y, @intCast(tx), y - 1);
                     return;
                 }
+                if (materials[idx(x, y - 1)] == MAT_EMPTY) {
+                    swapCells(x, y, x, y - 1);
+                    return;
+                }
                 // Billow sideways along cavern ceiling!
-                const side: i32 = if ((nextRand() & 1) == 0) 1 else -1;
+                const side: i32 = if (drift != 0) drift else if ((x & 1) == 0) 1 else -1;
                 const sx = @as(i32, @intCast(x)) + side;
                 if (inBounds(sx, @intCast(y)) and materials[idx(@intCast(sx), y)] == MAT_EMPTY) {
                     swapCells(x, y, @intCast(sx), y);
@@ -1786,29 +1803,23 @@ fn stepGrid() u32 {
 // ============================================================================
 
 fn stepWorldSpawners() void {
-    // Periodic glowing molten lava drip from the broken ancient pipe nozzle (x=387..390, y=79)
-    if (tick_count % 10 == 0) {
-        if (materials[idx(388, 79)] == MAT_EMPTY) {
-            setCellInitial(388, 79, MAT_LAVA);
-        }
-        if (materials[idx(389, 79)] == MAT_EMPTY) {
-            setCellInitial(389, 79, MAT_LAVA);
+    // Steady slender molten lava pour from the broken ancient pipe nozzle (x=389..390, y=79)
+    if (tick_count % 7 == 0) {
+        const px: usize = if (((tick_count / 7) & 1) == 0) 389 else 390;
+        if (materials[idx(px, 79)] == MAT_EMPTY) {
+            setCellInitial(px, 79, MAT_LAVA);
         }
     }
-    // Gentle heat plume & ember sparks at the lava hearth so smoke rises to the ceiling
-    if (tick_count % 9 == 0) {
-        const sx: usize = 385 + (randRange(12));
-        if (materials[idx(sx, 136)] == MAT_EMPTY) {
-            setCell(sx, 136, if ((tick_count & 1) == 0) MAT_FIRE else MAT_SMOKE, 230, 32 + (randByte() & 47));
-        }
-    }
-    // Keep lava basin from overflowing infinitely across the whole cavern:
-    // if hearth pool exceeds depth (lava above y=136), gently cool/vent excess deep lava
-    if (tick_count % 16 == 0) {
-        if (materials[idx(392, 137)] == MAT_LAVA and materials[idx(396, 139)] == MAT_LAVA) {
-            setCell(405, 142, MAT_SMOKE, 120, 140);
-            setCell(406, 142, MAT_EMPTY, 0, 0);
-            setCell(407, 142, MAT_EMPTY, 0, 0);
+    // Exact steady-state drain at the far bottom-right hearth corner so lava stays a flat glowing pool
+    // and never piles into a cone or spills over the tall divider into the glossy oil basin!
+    if (tick_count % 5 == 0) {
+        if (materials[idx(390, 139)] == MAT_LAVA or materials[idx(396, 139)] == MAT_LAVA or materials[idx(404, 140)] == MAT_LAVA) {
+            for (408..414) |dx| {
+                if (materials[idx(dx, 144)] == MAT_LAVA) {
+                    setCell(dx, 144, MAT_EMPTY, 0, 0);
+                    break;
+                }
+            }
         }
     }
 }
@@ -1841,14 +1852,37 @@ fn damagePlayer(amount: f32) void {
     pushEvent(EVT_PLAYER_HURT, player_state[0], player_state[1] - 7.0, 1.0);
 }
 
+fn getWandTip() [2]f32 {
+    const px = player_state[0];
+    const feet_y = player_state[1];
+    const facing: f32 = if (player_state[7] >= 0.0) 1.0 else -1.0;
+    const shoulder_x = px + facing * 3.0;
+    const shoulder_y = feet_y - 14.0;
+    var dx = player_state[8] - shoulder_x;
+    var dy = player_state[9] - shoulder_y;
+    const dist = @sqrt(dx * dx + dy * dy);
+    if (dist > 0.01) {
+        dx /= dist;
+        dy /= dist;
+    } else {
+        dx = facing;
+        dy = -0.35;
+    }
+    // Tall raised diagonal staff tip held cleanly above shoulder/head height (matches preview!)
+    const wx = px + facing * 5.0 + dx * 6.0;
+    const wy = @min(feet_y - 13.0, shoulder_y - 1.5 + dy * 5.0);
+    return .{ wx, wy };
+}
+
 fn castActiveSpell() void {
     const spell: u8 = @intFromFloat(player_state[12]);
-    const px = player_state[0];
-    const py = player_state[1] - 8.0;
+    const tip = getWandTip();
+    const wx = tip[0];
+    const wy = tip[1];
     const ax = player_state[8];
     const ay = player_state[9];
-    var dx = ax - px;
-    var dy = ay - py;
+    var dx = ax - wx;
+    var dy = ay - wy;
     const dist = @sqrt(dx * dx + dy * dy);
     if (dist > 0.01) {
         dx /= dist;
@@ -1857,10 +1891,6 @@ fn castActiveSpell() void {
         dx = player_state[7];
         dy = 0.0;
     }
-
-    // Wand crystal tip origin
-    const wx = px + dx * 9.0;
-    const wy = py + dy * 9.0;
 
     switch (spell) {
         SPELL_VOLT => {
@@ -1892,6 +1922,11 @@ fn castActiveSpell() void {
                     break;
                 }
                 if (isSolidForActor(m) or m == MAT_OIL) {
+                    // Forgiving caster-ledge clearance: if aiming downward past our own feet lip
+                    // in the first 24px where open air/water lies ahead, let the arc clear the lip
+                    if (step_i <= 26 and dy > 0.15 and @as(f32, @floatFromInt(iy)) >= player_state[1] - 1.0 and @as(f32, @floatFromInt(iy)) <= player_state[1] + 8.0) {
+                        continue;
+                    }
                     hit_x = rx;
                     hit_y = ry;
                     // Ignite oil/gunpowder on strike!
@@ -2480,7 +2515,7 @@ fn decayBolts() void {
     var write_i: usize = 0;
     for (0..bolt_count) |r| {
         const rb = r * BOLT_STRIDE;
-        const next_int = bolts[rb + 4] - 0.075;
+        const next_int = bolts[rb + 4] - 0.052;
         if (next_int > 0.03) {
             const wb = write_i * BOLT_STRIDE;
             bolts[wb + 0] = bolts[rb + 0];
@@ -2498,25 +2533,14 @@ fn decayBolts() void {
 fn updateDynamicLights() void {
     light_count = 0;
 
-    // 1. Alchemist wand tip glow (colored by active spell!)
-    const px = player_state[0];
-    const py = player_state[1] - 8.0;
-    var dx = player_state[8] - px;
-    var dy = player_state[9] - py;
-    const d = @sqrt(dx * dx + dy * dy);
-    if (d > 0.1) {
-        dx /= d;
-        dy /= d;
-    } else {
-        dx = player_state[7];
-        dy = 0.0;
-    }
+    // 1. Alchemist raised staff crystal tip glow (colored by active spell!)
+    const tip = getWandTip();
     const spell: u8 = @intFromFloat(player_state[12]);
     switch (spell) {
-        SPELL_VOLT => addLight(px + dx * 9.0, py + dy * 9.0, 0.35, 0.92, 1.0, 76.0),
-        SPELL_SPARK => addLight(px + dx * 9.0, py + dy * 9.0, 1.0, 0.56, 0.18, 72.0),
-        SPELL_BOMB => addLight(px + dx * 9.0, py + dy * 9.0, 1.0, 0.45, 0.22, 64.0),
-        else => addLight(px + dx * 9.0, py + dy * 9.0, 0.95, 0.78, 0.35, 64.0),
+        SPELL_VOLT => addLight(tip[0], tip[1], 0.34, 0.92, 1.0, 78.0),
+        SPELL_SPARK => addLight(tip[0], tip[1], 1.0, 0.56, 0.16, 74.0),
+        SPELL_BOMB => addLight(tip[0], tip[1], 1.0, 0.45, 0.22, 66.0),
+        else => addLight(tip[0], tip[1], 0.95, 0.78, 0.35, 66.0),
     }
 
     // 2. Transient explosion / lightning flash light
@@ -2536,13 +2560,13 @@ fn updateDynamicLights() void {
 
     // 3. Broken lava pipe mouth, lava hearth & atmospheric subterranean pool/ruin bounce lights
     const flicker = 0.92 + 0.08 * @sin(@as(f32, @floatFromInt(tick_count)) * 0.25);
-    addLight(389.0, 76.0, 1.0 * flicker, 0.46 * flicker, 0.10, 96.0);
-    addLight(390.0, 136.0, 1.0 * flicker, 0.48 * flicker, 0.12, 132.0);
+    addLight(390.0, 76.0, 0.95 * flicker, 0.38 * flicker, 0.08, 92.0);
+    addLight(395.0, 138.0, 0.95 * flicker, 0.40 * flicker, 0.09, 126.0);
     // Cool subterranean caustic light over central flooded cistern
     addLight(166.0, 178.0, 0.20, 0.58, 0.78, 118.0);
     // Warm flickering ember glow near wooden bridge & powder vault
-    addLight(320.0, 176.0, 0.62 * flicker, 0.34 * flicker, 0.12, 108.0);
-    addLight(396.0, 204.0, 0.54 * flicker, 0.28 * flicker, 0.10, 84.0);
+    addLight(320.0, 176.0, 0.56 * flicker, 0.30 * flicker, 0.10, 108.0);
+    addLight(396.0, 204.0, 0.50 * flicker, 0.26 * flicker, 0.09, 86.0);
 
     // 4. Lightning bolt midpoint lights (up to 3 bright cyan pools)
     if (bolt_count > 0) {
@@ -2865,5 +2889,58 @@ test "full cavern simulation runs 120 ticks with spell casts without panic" {
     step(IN_CAST, 390.0, 200.0);
     for (0..50) |_| step(0, 390.0, 200.0);
     try testing.expect(tick_count == 123);
-    try testing.expect(player_state[0] > 84.0);
+    try testing.expect(player_state[0] > 94.0);
+}
+
+test "volt cast from spawn ledge clears ledge and electrifies central water pool and foes" {
+    const testing = @import("std").testing;
+    initCavern(1337);
+    // Let player settle for 10 ticks at default spawn
+    for (0..10) |_| step(0, 172.0, 205.0);
+    const slime_hp_before = entities[0 * ENT_STRIDE + 5];
+    const spider_hp_before = entities[1 * ENT_STRIDE + 5];
+
+    // Cast VOLT straight from spawn aimed at central water pool (172, 205)
+    setActiveSpell(SPELL_VOLT);
+    step(IN_CAST, 172.0, 205.0);
+
+    var saw_electrified = false;
+    for (0..event_count) |ei| {
+        if (events[ei * EVENT_STRIDE] == EVT_WATER_ELECTRIFIED) saw_electrified = true;
+    }
+    try testing.expect(saw_electrified);
+    try testing.expect(bolt_count >= 10);
+    try testing.expect(entities[0 * ENT_STRIDE + 5] < slime_hp_before or entities[1 * ENT_STRIDE + 5] < spider_hp_before);
+
+    // Also verify walking left to x=84 still clears the mossy ledge when aiming into pool
+    initCavern(1337);
+    player_state[0] = 84.0;
+    setActiveSpell(SPELL_VOLT);
+    step(IN_CAST, 172.0, 205.0);
+    var saw_electrified_back = false;
+    for (0..event_count) |ei| {
+        if (events[ei * EVENT_STRIDE] == EVT_WATER_ELECTRIFIED) saw_electrified_back = true;
+    }
+    try testing.expect(saw_electrified_back);
+}
+
+test "cavern stays calm for 180 ticks without premature oil or wood ignition" {
+    const testing = @import("std").testing;
+    initCavern(1337);
+    for (0..180) |_| {
+        step(0, 180.0, 195.0);
+        for (0..event_count) |ei| {
+            const code = events[ei * EVENT_STRIDE];
+            try testing.expect(code != EVT_OIL_IGNITED);
+            try testing.expect(code != EVT_WOOD_IGNITED);
+        }
+    }
+    // Verify glossy black oil pool remains intact in x=351..378, y=135..145
+    var oil_cells: usize = 0;
+    for (350..379) |x| {
+        for (134..146) |y| {
+            if (materials[idx(x, y)] == MAT_OIL) oil_cells += 1;
+        }
+    }
+    try testing.expect(oil_cells >= 180);
 }

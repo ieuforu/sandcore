@@ -122,9 +122,37 @@ void main() {
   vec3 emit = vec3(0.0);
 
   if (m == 0) {
-    // Empty cavern air
-    outScene = vec4(bgCol, 1.0);
-    outEmit = vec4(0.0, 0.0, 0.0, 1.0);
+    // Empty cavern air — check immediate fire/smoke neighbors for cohesive flame tongues & billowing smoke clouds
+    int fN = 0;
+    int sN = 0;
+    float sHeat = 0.0;
+    ivec2 offs[8] = ivec2[8](
+      ivec2(0, -1), ivec2(0, 1), ivec2(-1, 0), ivec2(1, 0),
+      ivec2(-1, -1), ivec2(1, -1), ivec2(-1, 1), ivec2(1, 1)
+    );
+    for (int k = 0; k < 8; k++) {
+      ivec2 np = clamp(p + offs[k], ivec2(0), ivec2(${GRID_W - 1}, ${GRID_H - 1}));
+      int nm = int(floor(texelFetch(uMatTex, np, 0).r * 255.0 + 0.5));
+      if (nm == 8 || nm == 14) {
+        fN++;
+      } else if (nm == 9) {
+        sN++;
+        sHeat += texelFetch(uTempTex, np, 0).r;
+      }
+    }
+    if (fN >= 2) {
+      float fAmt = clamp(float(fN) * 0.22, 0.25, 0.85);
+      vec3 outerFlame = vec3(0.92, 0.24, 0.04);
+      col = mix(bgCol, outerFlame, fAmt);
+      emit = outerFlame * (fAmt * 0.55);
+    } else if (sN >= 2) {
+      float avgH = sHeat / float(sN);
+      float puff = clamp(float(sN) * 0.14, 0.24, 0.72);
+      vec3 puffCol = mix(vec3(0.19, 0.18, 0.21), vec3(0.38, 0.33, 0.29), clamp(avgH * 1.4, 0.0, 1.0));
+      col = mix(bgCol, puffCol, puff);
+    }
+    outScene = vec4(col, 1.0);
+    outEmit = vec4(emit, 1.0);
     return;
   }
 
@@ -199,65 +227,84 @@ void main() {
     }
     col = wood;
   } else if (m == 5) {
-    // WATER (translucent shimmering cerulean + electric cyan surge!)
+    // WATER (translucent shimmering cerulean + readable localized electric arcs!)
     float ripple = sin(fp.x * 0.22 + uTime * 3.2 + fp.y * 0.15) * 0.5 + 0.5;
     float depth = clamp((fp.y - 170.0) / 72.0, 0.0, 1.0);
-    vec3 waterCol = mix(vec3(0.16, 0.60, 0.78), vec3(0.09, 0.35, 0.54), depth);
-    waterCol += vec3(0.06, 0.14, 0.18) * ripple;
+    vec3 waterCol = mix(vec3(0.14, 0.54, 0.74), vec3(0.07, 0.28, 0.46), depth);
+    waterCol += vec3(0.05, 0.12, 0.16) * ripple;
     // Bright shimmering surface meniscus
     if (mUp == 0 || mUp == 10) {
       float foam = 0.6 + 0.4 * sin(fp.x * 0.45 - uTime * 5.0);
-      waterCol = mix(waterCol, vec3(0.62, 0.94, 1.0), 0.65 * foam);
-      emit += vec3(0.12, 0.34, 0.46) * foam;
+      waterCol = mix(waterCol, vec3(0.56, 0.90, 1.0), 0.62 * foam);
+      emit += vec3(0.08, 0.26, 0.38) * foam;
     }
-    col = mix(bgCol, waterCol, 0.76);
-    // Electrified water crackle!
-    if (q > 0.07) {
-      float spark = hash21(fp + floor(uTime * 28.0));
-      float arc = smoothstep(0.55, 0.96, spark) * q;
-      vec3 elec = mix(vec3(0.18, 0.88, 1.0), vec3(0.92, 0.99, 1.0), arc);
-      col = mix(col, elec, clamp(q * 0.82 + arc * 0.65, 0.0, 1.0));
-      emit += elec * (q * 0.95 + arc * 0.9);
+    col = mix(bgCol, waterCol, 0.72);
+    // Electrified water: keep translucent dark cyan-blue so sharp white-cyan lightning arcs & foes pop!
+    if (q > 0.08) {
+      float spark = hash21(fp + floor(uTime * 24.0));
+      float vein = smoothstep(0.92, 0.99, spark) * q;
+      float surfRim = (mUp == 0) ? q * 0.55 : 0.0;
+      vec3 cyanTint = vec3(0.16, 0.78, 0.96);
+      col = mix(col, cyanTint, clamp(q * 0.26 + surfRim * 0.45, 0.0, 0.55));
+      col = mix(col, vec3(0.92, 0.99, 1.0), vein * 0.85);
+      emit += cyanTint * (q * 0.18 + surfRim * 0.45) + vec3(0.75, 0.98, 1.0) * (vein * 0.72);
     }
   } else if (m == 6) {
-    // OIL (glossy obsidian brown-black with specular top sheen)
-    vec3 oil = mix(vec3(0.06, 0.045, 0.04), vec3(0.13, 0.095, 0.075), cv);
+    // OIL (glossy pitch-black hydrocarbon with crisp specular sheen)
+    vec3 oil = mix(vec3(0.025, 0.02, 0.022), vec3(0.075, 0.055, 0.045), cv);
     if (mUp == 0 || mUp == 8) {
-      float sheen = 0.5 + 0.5 * sin(fp.x * 0.32 + uTime * 2.5);
-      oil += vec3(0.18, 0.14, 0.11) * sheen;
+      float sheen = 0.55 + 0.45 * sin(fp.x * 0.34 + uTime * 2.4);
+      oil += vec3(0.28, 0.22, 0.18) * sheen;
     }
     if (tp > 0.35) {
       float ign = smoothstep(0.35, 0.95, tp);
-      vec3 glow = vec3(1.0, 0.48, 0.08) * ign;
-      oil += glow * 0.85;
-      emit = glow * 0.9;
+      vec3 glow = vec3(0.98, 0.38, 0.06) * ign;
+      oil += glow * 0.8;
+      emit = glow * 0.72;
     }
     col = oil;
   } else if (m == 7) {
-    // LAVA (molten glowing magma stream)
-    float wave = sin(fp.y * 0.25 - uTime * 6.5 + cv * 6.28) * 0.5 + 0.5;
-    float pulse = 0.65 + 0.35 * sin(fp.x * 0.3 + uTime * 4.2);
-    float core = clamp(wave * 0.65 + pulse * 0.35, 0.0, 1.0);
-    vec3 cDark = vec3(0.76, 0.16, 0.03);
-    vec3 cMid = vec3(1.0, 0.52, 0.06);
-    vec3 cHot = vec3(1.0, 0.95, 0.58);
-    col = core < 0.5 ? mix(cDark, cMid, core * 2.0) : mix(cMid, cHot, (core - 0.5) * 2.0);
-    emit = col * 1.15;
+    // LAVA (deep molten orange-red magma with hot golden inner core veins)
+    float wave = sin(fp.y * 0.24 - uTime * 5.8 + cv * 4.5) * 0.5 + 0.5;
+    float vein = sin(fp.x * 0.42 + fp.y * 0.18 - uTime * 4.4) * 0.5 + 0.5;
+    float core = clamp(wave * 0.55 + vein * 0.45, 0.0, 1.0);
+    float hotStreak = pow(core, 2.7);
+    vec3 cCrust = vec3(0.58, 0.09, 0.02);
+    vec3 cMagma = vec3(0.96, 0.32, 0.03);
+    vec3 cCore = vec3(1.0, 0.84, 0.30);
+    col = mix(cCrust, cMagma, smoothstep(0.05, 0.75, core));
+    col = mix(col, cCore, hotStreak * 0.85);
+    emit = col * 0.56 + cCore * (hotStreak * 0.42);
   } else if (m == 8) {
-    // FIRE (flickering plasma flames)
-    float flk = hash21(fp + floor(uTime * 22.0));
-    float h = clamp(tp * 0.78 + flk * 0.32, 0.0, 1.0);
-    vec3 fLow = vec3(0.88, 0.20, 0.04);
-    vec3 fMid = vec3(1.0, 0.58, 0.08);
-    vec3 fTop = vec3(1.0, 0.97, 0.70);
-    col = h < 0.5 ? mix(fLow, fMid, h * 2.0) : mix(fMid, fTop, (h - 0.5) * 2.0);
-    emit = col * 1.2;
+    // FIRE (cohesive layered flames: golden-yellow core -> fiery orange body -> crimson tips)
+    int fPeers = 0;
+    if (mUp == 8) fPeers++;
+    if (mDown == 8 || mDown == 4 || mDown == 6) fPeers++;
+    if (mLeft == 8) fPeers++;
+    if (mRight == 8) fPeers++;
+    float flk = hash21(fp + floor(uTime * 18.0));
+    float density = clamp(float(fPeers) * 0.25 + tp * 0.35 + flk * 0.18 - 0.15, 0.0, 1.0);
+    vec3 fTip = vec3(0.84, 0.16, 0.03);
+    vec3 fMid = vec3(1.0, 0.46, 0.05);
+    vec3 fCore = vec3(1.0, 0.90, 0.42);
+    col = density < 0.55 ? mix(fTip, fMid, density / 0.55) : mix(fMid, fCore, (density - 0.55) / 0.45);
+    emit = col * mix(0.48, 0.86, density);
   } else if (m == 9) {
-    // SMOKE (billowing warm-lit dark vapor)
-    vec3 baseSmoke = mix(vec3(0.18, 0.17, 0.19), vec3(0.36, 0.32, 0.29), cv);
-    // Warm under-lighting from heat
-    vec3 warmTint = vec3(0.72, 0.42, 0.20) * smoothstep(0.25, 0.75, tp) * 0.55;
-    col = mix(bgCol, baseSmoke + warmTint, 0.78);
+    // SMOKE (sculpted billowing warm-lit pixel clouds)
+    int sPeers = 0;
+    if (mUp == 9) sPeers++;
+    if (mDown == 9) sPeers++;
+    if (mLeft == 9) sPeers++;
+    if (mRight == 9) sPeers++;
+    float dens = float(sPeers) * 0.25;
+    vec3 crown = vec3(0.18, 0.17, 0.20);
+    vec3 body = vec3(0.34, 0.30, 0.28);
+    vec3 underlit = vec3(0.56, 0.42, 0.30);
+    vec3 smokeCol = mix(crown, body, clamp(dens * 0.75 + cv * 0.35, 0.0, 1.0));
+    // Underside of smoke clouds catches warm fire/lava light
+    float warmBias = smoothstep(0.20, 0.65, tp) * (mDown == 0 || mDown == 8 ? 1.0 : 0.6);
+    smokeCol = mix(smokeCol, underlit, warmBias * 0.68);
+    col = mix(bgCol, smokeCol, mix(0.66, 0.90, dens));
   } else if (m == 10) {
     // STEAM
     vec3 st = mix(vec3(0.58, 0.72, 0.80), vec3(0.84, 0.93, 0.98), cv);
@@ -443,8 +490,8 @@ void main() {
   vec3 ambient = vec3(0.24, 0.28, 0.36);
   vec3 lit = scene * (ambient + light * 1.55);
 
-  // Add blazing self-emissive pixels + silky warm/cyan additive bloom
-  vec3 hdr = lit + emit * 0.92 + bloomTight * 0.58 + bloomWide * 0.72;
+  // Add blazing self-emissive pixels + balanced warm/cyan additive bloom
+  vec3 hdr = lit + emit * 0.80 + bloomTight * 0.40 + bloomWide * 0.46;
 
   // Subtle atmospheric cavern vignette
   vec2 vigP = vUv * 2.0 - 1.0;
@@ -864,7 +911,7 @@ export class SandRenderer {
       }
     }
 
-    // 2. Hooded Pixel Alchemist (Player)
+    // 2. Hooded Pixel Alchemist (Dark pointed wizard hood & cloak + tall raised diagonal staff)
     const p = sim.player;
     if (p[4] > 0) {
       const px = Math.round(p[0]);
@@ -874,63 +921,70 @@ export class SandRenderer {
       const walkStep = Math.abs(p[2]) > 0.15 ? Math.round(Math.sin(p[14] * 1.4)) : 0;
       const spell = Math.round(p[12]);
 
-      const cloakR = hurtBlink ? 0.95 : 0.24;
-      const cloakG = hurtBlink ? 0.35 : 0.29;
-      const cloakB = hurtBlink ? 0.35 : 0.38;
+      const cDarkR = hurtBlink ? 0.65 : 0.11;
+      const cDarkG = hurtBlink ? 0.22 : 0.14;
+      const cDarkB = hurtBlink ? 0.24 : 0.21;
+      const cMidR = hurtBlink ? 0.88 : 0.18;
+      const cMidG = hurtBlink ? 0.32 : 0.22;
+      const cMidB = hurtBlink ? 0.32 : 0.31;
 
       // Boots
-      this.pushRect(px - 3 + walkStep, py - 2, 2, 2, 0.16, 0.12, 0.12, 1, 0);
-      this.pushRect(px + 1 - walkStep, py - 2, 2, 2, 0.16, 0.12, 0.12, 1, 0);
-      // Flowing cloak body
-      this.pushRect(px - 4, py - 8, 8, 6, cloakR, cloakG, cloakB, 1, 0);
-      this.pushRect(px - 5, py - 5, 10, 3, cloakR * 0.8, cloakG * 0.82, cloakB * 0.88, 1, 0);
-      // Inner teal-slate tunic highlight
-      this.pushRect(px - 2, py - 8, 4, 5, 0.32, 0.44, 0.46, 1, 0);
-      // Pointed wizard hood
-      this.pushRect(px - 4, py - 13, 8, 5, cloakR * 1.12, cloakG * 1.12, cloakB * 1.18, 1, 0);
-      this.pushRect(px - 3, py - 15, 5, 2, cloakR, cloakG, cloakB, 1, 0);
-      this.pushRect(px - (facing > 0 ? 4 : -1), py - 15, 2, 2, cloakR * 0.85, cloakG * 0.85, cloakB * 0.92, 1, 0);
-      // Dark hood void face
+      this.pushRect(px - 3 + walkStep, py - 2, 2, 2, 0.11, 0.08, 0.09, 1, 0);
+      this.pushRect(px + 1 - walkStep, py - 2, 2, 2, 0.11, 0.08, 0.09, 1, 0);
+      // Dark flared wizard cloak & flowing back hem
+      this.pushRect(px - 4 - (facing > 0 ? 1 : 0), py - 5, 10, 3, cDarkR, cDarkG, cDarkB, 1, 0);
+      this.pushRect(px - 4, py - 10, 8, 6, cMidR, cMidG, cMidB, 1, 0);
+      // Subtle muted teal-slate inner tunic & shoulder rim
+      this.pushRect(px - 2, py - 9, 4, 6, 0.17, 0.28, 0.30, 1, 0);
+      this.pushRect(px - 3, py - 10, 6, 1, cMidR * 1.35, cMidG * 1.35, cMidB * 1.35, 1, 0);
+      // Extended sleeve holding staff
+      this.pushRect(px + (facing > 0 ? 2 : -5), py - 10, 3, 2, cMidR, cMidG, cMidB, 1, 0);
+      // Pointed dark wizard hood curving back cleanly (17px tall silhouette!)
+      this.pushRect(px - 4, py - 15, 8, 5, cDarkR, cDarkG, cDarkB, 1, 0);
+      this.pushRect(px - 3, py - 16, 6, 2, cMidR, cMidG, cMidB, 1, 0);
+      this.pushRect(px + (facing > 0 ? -4 : 1), py - 17, 3, 2, cDarkR, cDarkG, cDarkB, 1, 0);
+      this.pushRect(px + (facing > 0 ? -5 : 3), py - 16, 2, 2, cDarkR, cDarkG, cDarkB, 1, 0);
+      // Deep black void inside hood + crisp glowing pinprick eyes
       const faceX = px + (facing > 0 ? -1 : -3);
-      this.pushRect(faceX, py - 12, 4, 4, 0.03, 0.03, 0.05, 1, 0);
-      // Crisp glowing pixel eyes inside hood!
-      this.pushRect(faceX + (facing > 0 ? 1 : 0), py - 11, 1, 1, 0.86, 0.98, 1.0, 1, 1.0);
-      this.pushRect(faceX + (facing > 0 ? 3 : 2), py - 11, 1, 1, 0.86, 0.98, 1.0, 1, 1.0);
+      this.pushRect(faceX, py - 14, 4, 4, 0.015, 0.015, 0.025, 1, 0);
+      this.pushRect(faceX + (facing > 0 ? 1 : 0), py - 13, 1, 1, 0.90, 0.98, 1.0, 1, 0.95);
+      this.pushRect(faceX + (facing > 0 ? 3 : 2), py - 13, 1, 1, 0.90, 0.98, 1.0, 1, 0.95);
 
-      // Aimed Wooden Staff + Glowing Arcane Crystal Tip
-      const sx = px;
-      const sy = py - 8;
-      let adx = p[8] - sx;
-      let ady = p[9] - sy;
+      // Tall Raised Diagonal Arcane Staff (exact sync with Zig getWandTip()!)
+      const shoulderX = px + facing * 3.0;
+      const shoulderY = py - 14.0;
+      let adx = p[8] - shoulderX;
+      let ady = p[9] - shoulderY;
       const ad = Math.hypot(adx, ady) || 1;
       adx /= ad;
       ady /= ad;
 
-      const tipX = sx + adx * 10;
-      const tipY = sy + ady * 10;
-      const buttX = sx - adx * 3;
-      const buttY = sy - ady * 3;
-      this.pushLineQuad(buttX, buttY, tipX, tipY, 0.65, 0.56, 0.38, 0.22, 1.0, 0.0);
+      const tipX = px + facing * 5.0 + adx * 6.0;
+      const tipY = Math.min(py - 13.0, shoulderY - 1.5 + ady * 5.0);
+      const buttX = px + facing * 1.5;
+      const buttY = py - 3.5;
+      this.pushLineQuad(buttX, buttY, tipX, tipY, 0.72, 0.48, 0.31, 0.17, 1.0, 0.0);
 
-      // Crystal tip color matches active spell!
-      let cr = 0.42;
-      let cg = 0.95;
+      // Faceted glowing spell crystal atop the tall staff
+      let cr = 0.36;
+      let cg = 0.94;
       let cb = 1.0;
       if (spell === 1) {
         cr = 1.0;
-        cg = 0.62;
-        cb = 0.16;
+        cg = 0.56;
+        cb = 0.12;
       } else if (spell === 2) {
         cr = 1.0;
-        cg = 0.38;
-        cb = 0.20;
+        cg = 0.36;
+        cb = 0.16;
       } else if (spell === 3) {
         cr = 1.0;
-        cg = 0.82;
-        cb = 0.34;
+        cg = 0.80;
+        cb = 0.30;
       }
-      this.pushRect(tipX - 1.5, tipY - 1.5, 3, 3, cr, cg, cb, 1.0, 1.35);
-      this.pushRect(tipX - 0.5, tipY - 0.5, 1, 1, 1.0, 1.0, 1.0, 1.0, 1.6);
+      this.pushRect(tipX - 1.5, tipY - 2.0, 3, 4, cr, cg, cb, 1.0, 1.15);
+      this.pushRect(tipX - 2.0, tipY - 1.0, 4, 2, cr * 0.85, cg * 0.92, cb, 0.92, 0.9);
+      this.pushRect(tipX - 0.5, tipY - 1.0, 1, 2, 1.0, 1.0, 1.0, 1.0, 1.4);
     }
 
     // 3. Projectiles (Firebolt, Bouncing Bomb, Oil Flask, Flying Debris)
@@ -976,10 +1030,9 @@ export class SandRenderer {
       const y1 = bolts[b + 3];
       const inten = bolts[b + 4];
       const thick = bolts[b + 5];
-      // Electric cyan outer glow
-      this.pushLineQuad(x0, y0, x1, y1, thick * 1.45, 0.18, 0.85, 1.0, inten * 0.75, 1.45 * inten);
-      // Blazing pure white-cyan core
-      this.pushLineQuad(x0, y0, x1, y1, thick * 0.55, 0.94, 1.0, 1.0, inten, 1.7 * inten);
+      // Electric cyan outer glow + razor-sharp white-cyan core
+      this.pushLineQuad(x0, y0, x1, y1, thick * 1.05, 0.16, 0.84, 1.0, inten * 0.72, 1.25 * inten);
+      this.pushLineQuad(x0, y0, x1, y1, thick * 0.46, 0.96, 1.0, 1.0, inten, 1.55 * inten);
     }
 
     // 5. Crisp Pixel Reticle / Sandbox Brush Ring
