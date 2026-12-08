@@ -2,7 +2,15 @@
 
 **Live Demo:** [https://sandcore.selena.ink](https://sandcore.selena.ink)
 
+![SandCore Live Gameplay Demo](docs/demo.gif)
+
 A browser-based **Zig WASM + Native WebGL2** falling-sand elemental physics pixel dungeon inspired by *Noita*, where every pixel of stone, moss, sand, wood, water, oil, lava, fire, smoke, steam, gunpowder, acid, metal, and glowing embers simulates live at 60 FPS.
+
+## Screenshots
+
+| Subterranean Cavern & Dynamic Lighting | Elemental Chain Reactions & Crater Destruction |
+| :---: | :---: |
+| ![SandCore Subterranean Cavern](docs/screenshot-cavern.png) | ![SandCore Elemental Chain Reactions](docs/screenshot-reactions.png) |
 
 ## Controls
 
