@@ -122,7 +122,7 @@ async function bootstrap(): Promise<void> {
     if (ev.matches) enableTouchUi();
   });
 
-  // Unlock Web Audio cleanly on first touch anywhere
+  // Unlock Web Audio cleanly on first touch anywhere (passive so HUD button clicks & sandbox scroll stay native)
   window.addEventListener(
     'touchstart',
     () => {
@@ -130,6 +130,34 @@ async function bootstrap(): Promise<void> {
       enableTouchUi();
     },
     { passive: true },
+  );
+
+  // Global iOS Safari / mobile touch guards: block native text selection, Copy/Look Up callout,
+  // contextmenu, drag, pinch-zoom gestures, and viewport rubber-band scroll outside sandbox strip.
+  const preventDefault = (e: Event): void => {
+    e.preventDefault();
+  };
+  document.addEventListener('selectstart', preventDefault);
+  document.addEventListener('contextmenu', preventDefault);
+  document.addEventListener('dragstart', preventDefault);
+  document.addEventListener('gesturestart', preventDefault, { passive: false });
+  document.addEventListener('gesturechange', preventDefault, { passive: false });
+  document.addEventListener('gestureend', preventDefault, { passive: false });
+  document.addEventListener('selectionchange', () => {
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed) {
+      sel.removeAllRanges();
+    }
+  });
+  document.addEventListener(
+    'touchmove',
+    (e) => {
+      const target = e.target as Element | null;
+      if (!target || !target.closest('.sandbox-elements, .sandbox-palette')) {
+        e.preventDefault();
+      }
+    },
+    { passive: false },
   );
 
   window.addEventListener('resize', () => renderer.resize());
@@ -140,6 +168,17 @@ async function bootstrap(): Promise<void> {
   // Bottom-left multi-touch movement pad (supports smooth thumb slide between ◀ and ▶)
   const touchMovePad = document.getElementById('touch-move-pad')!;
   const touchHoverBtn = document.getElementById('btn-touch-hover')!;
+
+  // Non-passive touchstart ONLY on hold-driven game surfaces (canvas, touchMovePad, touchHoverBtn).
+  // Prevents iOS Safari long-press magnifier/Copy callout without breaking top HUD tap buttons or sandbox scroll!
+  const preventHoldTouchStart = (e: TouchEvent): void => {
+    e.preventDefault();
+    audio.unlock();
+    enableTouchUi();
+  };
+  canvas.addEventListener('touchstart', preventHoldTouchStart, { passive: false });
+  touchMovePad.addEventListener('touchstart', preventHoldTouchStart, { passive: false });
+  touchHoverBtn.addEventListener('touchstart', preventHoldTouchStart, { passive: false });
 
   const updateMovePadDirection = (clientX: number): void => {
     const rect = touchMovePad.getBoundingClientRect();
@@ -360,7 +399,7 @@ async function bootstrap(): Promise<void> {
     keys.delete(e.code);
   });
 
-  window.addEventListener('blur', () => {
+  const releaseAllInputs = (): void => {
     keys.clear();
     pointerDownLeft = false;
     pointerDownRight = false;
@@ -373,7 +412,13 @@ async function bootstrap(): Promise<void> {
     movePointerId = null;
     hoverPointerId = null;
     canvasPointerId = null;
+    pointerInside = false;
     hud.setTouchPadVisual(false, false, false);
+  };
+
+  window.addEventListener('blur', releaseAllInputs);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) releaseAllInputs();
   });
 
   // Main Fixed-Timestep 60Hz Loop + Real Measured Telemetry
@@ -403,6 +448,7 @@ async function bootstrap(): Promise<void> {
       sandboxMode,
       sandboxMaterial,
       touchUi: touchUiEnabled,
+      heldTouch: touchLeft || touchRight || touchHover || pointerDownLeft,
       player: {
         x: Number(sim.player[0].toFixed(1)),
         y: Number(sim.player[1].toFixed(1)),

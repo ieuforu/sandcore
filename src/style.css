@@ -20,22 +20,24 @@
 *::before,
 *::after {
   box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html,
 body {
   margin: 0;
   padding: 0;
+  position: fixed;
+  inset: 0;
   inline-size: 100%;
   block-size: 100%;
   overflow: hidden;
   background: var(--bg-void);
   color: var(--text-main);
   font-family: var(--font-mono);
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-  -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
 }
 
@@ -160,6 +162,7 @@ body {
   color: var(--text-main);
   cursor: pointer;
   overflow: hidden;
+  touch-action: manipulation;
   box-shadow:
     inset 0 0 0 1px #090709,
     0 2px 8px rgba(0, 0, 0, 0.6);
@@ -242,6 +245,7 @@ body {
   font-weight: 700;
   letter-spacing: 0.04em;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .util-btn .slot-key {
@@ -603,6 +607,7 @@ body.touch-ui .touch-controls:not([hidden]) {
   font-weight: 700;
   letter-spacing: 0.06em;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 /* --- Focus, Hover, Motion & Accessibility --- */
