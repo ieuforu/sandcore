@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>SandCore — Elemental Falling-Sand Pixel Dungeon</title>
+  </head>
+  <body>
+    <main class="viewport" id="viewport">
+      <canvas
+        id="game-canvas"
+        width="480"
+        height="272"
+        aria-label="SandCore interactive falling-sand physics dungeon"
+      ></canvas>
+
+      <!-- Top-Left Minimal HUD: HP + Spell Toolbar + Sandbox Toggle -->
+      <header class="hud-top-left" aria-label="Player status and spells">
+        <div class="hp-frame" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" id="hp-meter">
+          <span class="hp-label">HP</span>
+          <div class="hp-track">
+            <div class="hp-fill" id="hp-fill"></div>
+            <span class="hp-value" id="hp-value">100%</span>
+          </div>
+        </div>
+
+        <div
+          class="spell-toolbar"
+          id="spell-toolbar"
+          role="toolbar"
+          focusgroup="toolbar wrap"
+          aria-label="Spells and tools"
+          aria-controls="game-canvas"
+        >
+          <div class="toolbar-group" role="group" aria-label="Spells">
+            <button
+              type="button"
+              class="spell-slot"
+              data-spell="0"
+              aria-pressed="true"
+              aria-label="Volt lightning spell (Key 1)"
+              title="1: VOLT — Electrifies water & metal"
+            >
+              <svg class="pixel-icon" viewBox="0 0 16 16" aria-hidden="true">
+                <polygon points="9,1 3,9 7,9 5,15 13,7 9,7" fill="#7cf7ff" />
+                <polygon points="8,3 5,8 8,8 7,12 11,8 8,8" fill="#ffffff" />
+                <rect x="2" y="3" width="1" height="1" fill="#44d7ff" />
+                <rect x="13" y="11" width="1" height="1" fill="#44d7ff" />
+                <rect x="12" y="3" width="1" height="2" fill="#44d7ff" />
+              </svg>
+              <span class="slot-key" aria-hidden="true">1</span>
+              <span class="slot-cd" aria-hidden="true"></span>
+            </button>
+
+            <button
+              type="button"
+              class="spell-slot"
+              data-spell="1"
+              aria-pressed="false"
+              aria-label="Spark firebolt spell (Key 2)"
+              title="2: SPARK — Ignites wood, oil & gunpowder"
+            >
+              <svg class="pixel-icon" viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="3" y="2" width="2" height="2" fill="#ff5a1f" />
+                <rect x="5" y="4" width="3" height="2" fill="#ff7c1c" />
+                <rect x="7" y="5" width="5" height="6" fill="#ff6a00" />
+                <rect x="6" y="6" width="7" height="5" fill="#ff9e1a" />
+                <rect x="8" y="7" width="4" height="4" fill="#ffe066" />
+                <rect x="9" y="8" width="2" height="2" fill="#fffbe0" />
+                <rect x="4" y="6" width="1" height="1" fill="#ffae34" />
+                <rect x="2" y="4" width="1" height="1" fill="#ffae34" />
+              </svg>
+              <span class="slot-key" aria-hidden="true">2</span>
+              <span class="slot-cd" aria-hidden="true"></span>
+            </button>
+
+            <button
+              type="button"
+              class="spell-slot"
+              data-spell="2"
+              aria-pressed="false"
+              aria-label="Bomb blast spell (Key 3)"
+              title="3: BOMB — Bouncing blast carves stone craters"
+            >
+              <svg class="pixel-icon" viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="4" y="6" width="8" height="7" fill="#2a2d38" />
+                <rect x="3" y="7" width="10" height="5" fill="#2a2d38" />
+                <rect x="5" y="5" width="6" height="9" fill="#2a2d38" />
+                <rect x="5" y="7" width="2" height="2" fill="#636b82" />
+                <rect x="7" y="4" width="2" height="2" fill="#4f5568" />
+                <rect x="9" y="3" width="2" height="1" fill="#b48a5a" />
+                <rect x="11" y="2" width="2" height="2" fill="#ff9e1a" />
+                <rect x="12" y="1" width="1" height="1" fill="#fff394" />
+                <rect x="13" y="3" width="1" height="1" fill="#ff4d1a" />
+              </svg>
+              <span class="slot-key" aria-hidden="true">3</span>
+              <span class="slot-cd" aria-hidden="true"></span>
+            </button>
+
+            <button
+              type="button"
+              class="spell-slot"
+              data-spell="3"
+              aria-pressed="false"
+              aria-label="Oil Flask spell (Key 4)"
+              title="4: OIL FLASK — Splashes flammable oil that floats on water"
+            >
+              <svg class="pixel-icon" viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="6" y="2" width="4" height="2" fill="#b5834c" />
+                <rect x="6" y="4" width="4" height="2" fill="#9fb8c7" />
+                <rect x="4" y="6" width="8" height="7" fill="#7c96a6" />
+                <rect x="3" y="8" width="10" height="4" fill="#7c96a6" />
+                <rect x="5" y="7" width="6" height="5" fill="#211814" />
+                <rect x="4" y="9" width="8" height="3" fill="#47301b" />
+                <rect x="5" y="9" width="5" height="2" fill="#73502b" />
+                <rect x="5" y="7" width="1" height="3" fill="#d3e6f2" />
+              </svg>
+              <span class="slot-key" aria-hidden="true">4</span>
+              <span class="slot-cd" aria-hidden="true"></span>
+            </button>
+          </div>
+
+          <span class="toolbar-sep" role="separator" aria-orientation="vertical"></span>
+
+          <div class="toolbar-group" role="group" aria-label="Sandbox and utility actions">
+            <button
+              type="button"
+              class="util-btn"
+              id="btn-sandbox"
+              aria-pressed="false"
+              aria-label="Toggle sandbox element painter (Key B)"
+              title="B: Toggle Sandbox Paint Mode"
+            >
+              <span class="util-label">SAND</span>
+              <span class="slot-key" aria-hidden="true">B</span>
+            </button>
+            <button
+              type="button"
+              class="util-btn"
+              id="btn-reset"
+              aria-label="Reset cavern (Key R)"
+              title="R: Reset Cavern"
+            >
+              <span class="util-label">RST</span>
+              <span class="slot-key" aria-hidden="true">R</span>
+            </button>
+            <button
+              type="button"
+              class="util-btn"
+              id="btn-mute"
+              aria-pressed="false"
+              aria-label="Mute procedural audio (Key M)"
+              title="M: Toggle Sound"
+            >
+              <span class="util-label" id="mute-label">SFX</span>
+              <span class="slot-key" aria-hidden="true">M</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Expandable Sandbox Element Palette (hidden unless Sandbox active) -->
+        <div
+          class="sandbox-bar"
+          id="sandbox-bar"
+          role="toolbar"
+          focusgroup="toolbar wrap"
+          aria-label="Sandbox element brush"
+          aria-controls="game-canvas"
+          hidden
+        >
+          <div class="sandbox-elements" id="sandbox-elements" role="group" aria-label="Materials"></div>
+          <span class="toolbar-sep" role="separator" aria-orientation="vertical"></span>
+          <button
+            type="button"
+            class="brush-btn"
+            id="btn-brush-size"
+            aria-label="Cycle brush size"
+            title="Cycle brush radius (S / M / L)"
+          >
+            BRUSH: M
+          </button>
+        </div>
+      </header>
+
+      <!-- Top-Right Live Telemetry Pill -->
+      <aside class="hud-top-right" aria-label="Performance telemetry">
+        <div class="telemetry-pill" id="telemetry-pill">
+          <span id="tel-fps">60 FPS</span>
+          <span class="dot" aria-hidden="true">·</span>
+          <span id="tel-cells">131K CELLS</span>
+          <span class="dot" aria-hidden="true">·</span>
+          <span id="tel-wasm">WASM 1.0ms</span>
+        </div>
+      </aside>
+
+      <!-- Bottom-Left Live Element Reaction / Hover Readout -->
+      <footer class="hud-bottom-left">
+        <div class="reaction-box" id="reaction-box" role="status" aria-live="polite">
+          [A/D MOVE · W HOVER · LMB CAST · 1-4 SPELLS]
+        </div>
+      </footer>
+
+      <!-- Subtle Controls Hint Bottom-Right -->
+      <div class="hud-bottom-right" aria-hidden="true">
+        <span>A/D MOVE</span>
+        <span>W/SPACE HOVER</span>
+        <span>1-4 SPELLS</span>
+        <span>B SANDBOX</span>
+        <span>R RESET</span>
+      </div>
+
+      <!-- End / Victory Compact Banner -->
+      <div class="banner-overlay" id="banner-overlay" hidden>
+        <div class="banner-card">
+          <h1 class="banner-title" id="banner-title">CAVERN CLEARED</h1>
+          <p class="banner-desc" id="banner-desc">The Arcane Core has been recovered.</p>
+          <button type="button" class="banner-btn" id="banner-reset">RESET CAVERN [R]</button>
+        </div>
+      </div>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

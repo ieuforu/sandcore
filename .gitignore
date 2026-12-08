@@ -1,0 +1,7 @@
+node_modules
+dist
+public/sim.wasm
+.DS_Store
+*.log
+.zig-cache
+zig-out
