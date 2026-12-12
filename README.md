@@ -1,5 +1,7 @@
 # SandCore
 
+[![CI](https://github.com/ieuforu/sandcore/actions/workflows/ci.yml/badge.svg)](https://github.com/ieuforu/sandcore/actions/workflows/ci.yml)
+
 **Live Demo:** [https://sandcore.selena.ink](https://sandcore.selena.ink)
 
 ![SandCore Live Gameplay Demo](docs/demo.gif)
