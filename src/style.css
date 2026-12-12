@@ -575,6 +575,7 @@ body.touch-ui .touch-controls:not([hidden]) {
   flex-direction: column;
   align-items: center;
   gap: 0.65rem;
+  max-inline-size: min(28rem, calc(100dvw - 2rem));
   padding: 1.25rem 1.75rem;
   background: rgba(12, 16, 25, 0.94);
   border: 2px solid var(--accent-gold);
@@ -595,6 +596,13 @@ body.touch-ui .touch-controls:not([hidden]) {
   color: #cad8ec;
 }
 
+.banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
 .banner-btn {
   min-inline-size: 10rem;
   min-block-size: 2.4rem;
@@ -608,6 +616,16 @@ body.touch-ui .touch-controls:not([hidden]) {
   letter-spacing: 0.06em;
   cursor: pointer;
   touch-action: manipulation;
+}
+
+.banner-btn[hidden] {
+  display: none;
+}
+
+.banner-btn-continue {
+  background: #2b2414;
+  border-color: var(--accent-gold);
+  color: #fff3c4;
 }
 
 /* --- Focus, Hover, Motion & Accessibility --- */

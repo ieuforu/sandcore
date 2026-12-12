@@ -99,11 +99,13 @@ export class HudController {
   private readonly bannerOverlay: HTMLElement;
   private readonly bannerTitle: HTMLElement;
   private readonly bannerDesc: HTMLElement;
+  private readonly bannerContinue: HTMLButtonElement;
   private readonly bannerReset: HTMLButtonElement;
 
   private reactionHoldUntil = 0;
   private lastHp = -1;
   private bannerMode: 'none' | 'victory' | 'defeat' = 'none';
+  private victoryDismissed = false;
 
   constructor(private readonly callbacks: HudCallbacks) {
     this.hpMeter = document.getElementById('hp-meter')!;
@@ -132,6 +134,7 @@ export class HudController {
     this.bannerOverlay = document.getElementById('banner-overlay')!;
     this.bannerTitle = document.getElementById('banner-title')!;
     this.bannerDesc = document.getElementById('banner-desc')!;
+    this.bannerContinue = document.getElementById('banner-continue') as HTMLButtonElement;
     this.bannerReset = document.getElementById('banner-reset') as HTMLButtonElement;
 
     this.buildSandboxPalette();
@@ -206,10 +209,28 @@ export class HudController {
       this.brushBtn.blur();
     });
 
+    this.bannerContinue.addEventListener('click', () => {
+      this.dismissVictoryBanner();
+      this.bannerContinue.blur();
+    });
+
     this.bannerReset.addEventListener('click', () => {
       this.callbacks.onReset();
       this.bannerReset.blur();
     });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.dismissVictoryBanner()) {
+        e.preventDefault();
+      }
+    });
+  }
+
+  dismissVictoryBanner(): boolean {
+    if (this.bannerMode !== 'victory' || this.victoryDismissed) return false;
+    this.victoryDismissed = true;
+    this.bannerOverlay.hidden = true;
+    return true;
   }
 
   setActiveSpell(spell: number): void {
@@ -307,26 +328,43 @@ export class HudController {
 
   updateBanner(hp: number, relicFound: boolean): void {
     const next: 'none' | 'victory' | 'defeat' =
-      relicFound ? 'victory' : hp <= 0 ? 'defeat' : 'none';
-    if (next === this.bannerMode) return;
+      hp <= 0 ? 'defeat' : relicFound ? 'victory' : 'none';
+    if (!relicFound) {
+      this.victoryDismissed = false;
+    }
+    if (next === this.bannerMode) {
+      if (next === 'victory') {
+        this.bannerOverlay.hidden = this.victoryDismissed;
+      }
+      return;
+    }
     this.bannerMode = next;
 
     if (next === 'none') {
       this.bannerOverlay.hidden = true;
+      this.bannerContinue.hidden = true;
       return;
     }
 
-    this.bannerOverlay.hidden = false;
     if (next === 'victory') {
       this.bannerTitle.textContent = 'ARCANE RELIC RECOVERED';
-      this.bannerDesc.textContent = 'You conquered the elemental cavern. Keep experimenting or reset for a fresh run.';
+      this.bannerDesc.textContent =
+        'You conquered the elemental cavern. Keep experimenting or reset for a fresh run.';
+      this.bannerContinue.hidden = false;
+      this.bannerOverlay.hidden = this.victoryDismissed;
     } else {
       this.bannerTitle.textContent = 'ALCHEMIST FALLEN';
       this.bannerDesc.textContent = 'Consumed by the depths. Press R to reset the cavern.';
+      this.bannerContinue.hidden = true;
+      this.bannerOverlay.hidden = false;
     }
   }
 
   clearReaction(nowMs: number): void {
+    this.victoryDismissed = false;
+    this.bannerMode = 'none';
+    this.bannerOverlay.hidden = true;
+    this.bannerContinue.hidden = true;
     this.reactionHoldUntil = nowMs;
     this.reactionBox.dataset.tone = 'neutral';
     this.reactionBox.textContent = this.touchUi

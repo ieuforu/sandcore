@@ -647,6 +647,7 @@ export class SandRenderer {
   private readonly uLightCol: WebGLUniformLocation | null;
   private readonly uBlurDir: WebGLUniformLocation | null;
   private readonly uShakeUv: WebGLUniformLocation | null;
+  private forceUpload = true;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', {
@@ -743,6 +744,7 @@ export class SandRenderer {
     const gl = this.gl;
     gl.bindTexture(gl.TEXTURE_2D, this.bgTex);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, GRID_W, GRID_H, gl.RED, gl.UNSIGNED_BYTE, sim.bgWall);
+    this.forceUpload = true;
   }
 
   resize(): void {
@@ -1073,25 +1075,35 @@ export class SandRenderer {
     }
   }
 
-  render(sim: SandSim, timeSec: number, cursor: CursorOverlay): void {
+  render(sim: SandSim, timeSec: number, cursor: CursorOverlay, gridDirty = true): void {
     const gl = this.gl;
+    const uploadCells = gridDirty || this.forceUpload;
+    this.forceUpload = false;
 
-    // 0. Zero-copy upload of WASM cell buffers via texSubImage2D
+    // 0. Zero-copy upload of WASM cell buffers via texSubImage2D (skipped on render-only 120Hz+ frames)
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.matTex);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, GRID_W, GRID_H, gl.RED, gl.UNSIGNED_BYTE, sim.materials);
+    if (uploadCells) {
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, GRID_W, GRID_H, gl.RED, gl.UNSIGNED_BYTE, sim.materials);
+    }
 
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.varTex);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, GRID_W, GRID_H, gl.RED, gl.UNSIGNED_BYTE, sim.colorVar);
+    if (uploadCells) {
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, GRID_W, GRID_H, gl.RED, gl.UNSIGNED_BYTE, sim.colorVar);
+    }
 
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, this.tempTex);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, GRID_W, GRID_H, gl.RED, gl.UNSIGNED_BYTE, sim.temp);
+    if (uploadCells) {
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, GRID_W, GRID_H, gl.RED, gl.UNSIGNED_BYTE, sim.temp);
+    }
 
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, this.chargeTex);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, GRID_W, GRID_H, gl.RED, gl.UNSIGNED_BYTE, sim.charge);
+    if (uploadCells) {
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, GRID_W, GRID_H, gl.RED, gl.UNSIGNED_BYTE, sim.charge);
+    }
 
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D, this.bgTex);

@@ -49,7 +49,10 @@ async function bootstrap(): Promise<void> {
   let queuedTapHover = false;
   let pointerGridX = 175;
   let pointerGridY = 196;
+  let lastPaintX: number | null = null;
+  let lastPaintY: number | null = null;
   let pointerInside = false;
+  let gridDirty = true;
 
   // Independent multi-touch pointer tracking (bottom-left pads vs canvas aim/cast)
   let touchUiEnabled = false;
@@ -60,11 +63,48 @@ async function bootstrap(): Promise<void> {
   let hoverPointerId: number | null = null;
   let canvasPointerId: number | null = null;
 
+  const paintBrushStroke = (
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    mat: number,
+    radius: number,
+  ): void => {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const dist = Math.hypot(dx, dy);
+    const stride = Math.max(1, radius * 0.45);
+    const steps = Math.ceil(dist / stride);
+    if (steps <= 0) {
+      sim.paintMaterial(Math.round(x1), Math.round(y1), mat, radius);
+    } else {
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        sim.paintMaterial(Math.round(x0 + dx * t), Math.round(y0 + dy * t), mat, radius);
+      }
+    }
+    gridDirty = true;
+  };
+
+  const resetCavern = (): void => {
+    cavernSeed = (cavernSeed + 7919) >>> 0;
+    sim.initCavern(cavernSeed);
+    sim.setActiveSpell(activeSpell);
+    renderer.uploadStaticBackground(sim);
+    lastPaintX = null;
+    lastPaintY = null;
+    gridDirty = true;
+    hud.clearReaction(performance.now());
+  };
+
   const hud = new HudController({
     onSelectSpell(spell) {
       audio.unlock();
       activeSpell = Math.max(0, Math.min(3, spell));
       sandboxMode = false;
+      lastPaintX = null;
+      lastPaintY = null;
       sim.setActiveSpell(activeSpell);
       hud.setActiveSpell(activeSpell);
       hud.setSandboxActive(false);
@@ -72,6 +112,8 @@ async function bootstrap(): Promise<void> {
     onToggleSandbox() {
       audio.unlock();
       sandboxMode = !sandboxMode;
+      lastPaintX = null;
+      lastPaintY = null;
       hud.setSandboxActive(sandboxMode);
     },
     onSelectMaterial(mat) {
@@ -85,11 +127,7 @@ async function bootstrap(): Promise<void> {
     },
     onReset() {
       audio.unlock();
-      cavernSeed = (cavernSeed + 7919) >>> 0;
-      sim.initCavern(cavernSeed);
-      sim.setActiveSpell(activeSpell);
-      renderer.uploadStaticBackground(sim);
-      hud.clearReaction(performance.now());
+      resetCavern();
     },
     onToggleMute() {
       audio.unlock();
@@ -282,8 +320,12 @@ async function bootstrap(): Promise<void> {
     }
     if (!isTouch && e.button === 2) {
       pointerDownRight = true;
+      lastPaintX = pointerGridX;
+      lastPaintY = pointerGridY;
     } else {
       pointerDownLeft = true;
+      lastPaintX = pointerGridX;
+      lastPaintY = pointerGridY;
       if (sandboxMode) queuedTapPaint = true;
       else queuedTapCast = true;
     }
@@ -295,6 +337,18 @@ async function bootstrap(): Promise<void> {
       e.preventDefault();
     }
     updatePointerCoords(e);
+    if (sandboxMode && (pointerDownLeft || pointerDownRight)) {
+      const fromX = lastPaintX ?? pointerGridX;
+      const fromY = lastPaintY ?? pointerGridY;
+      if (Math.round(fromX) !== Math.round(pointerGridX) || Math.round(fromY) !== Math.round(pointerGridY)) {
+        const radius = BRUSH_SIZES[brushIndex].radius;
+        const mat = pointerDownRight ? MAT.EMPTY : sandboxMaterial;
+        paintBrushStroke(fromX, fromY, pointerGridX, pointerGridY, mat, radius);
+        lastPaintX = pointerGridX;
+        lastPaintY = pointerGridY;
+        queuedTapPaint = false;
+      }
+    }
   });
 
   const releaseCanvasPointer = (e: PointerEvent): void => {
@@ -303,10 +357,18 @@ async function bootstrap(): Promise<void> {
       canvasPointerId = null;
       pointerDownLeft = false;
       pointerInside = false;
+      if (!pointerDownRight) {
+        lastPaintX = null;
+        lastPaintY = null;
+      }
       return;
     }
     if (e.button === 2) pointerDownRight = false;
     else pointerDownLeft = false;
+    if (!pointerDownLeft && !pointerDownRight) {
+      lastPaintX = null;
+      lastPaintY = null;
+    }
   };
 
   canvas.addEventListener('pointerup', releaseCanvasPointer);
@@ -316,6 +378,10 @@ async function bootstrap(): Promise<void> {
       canvasPointerId = null;
       pointerDownLeft = false;
       pointerInside = false;
+      if (!pointerDownRight) {
+        lastPaintX = null;
+        lastPaintY = null;
+      }
     }
   });
 
@@ -360,36 +426,42 @@ async function bootstrap(): Promise<void> {
     if (code === 'Digit1') {
       activeSpell = 0;
       sandboxMode = false;
+      lastPaintX = null;
+      lastPaintY = null;
       sim.setActiveSpell(0);
       hud.setActiveSpell(0);
       hud.setSandboxActive(false);
     } else if (code === 'Digit2') {
       activeSpell = 1;
       sandboxMode = false;
+      lastPaintX = null;
+      lastPaintY = null;
       sim.setActiveSpell(1);
       hud.setActiveSpell(1);
       hud.setSandboxActive(false);
     } else if (code === 'Digit3') {
       activeSpell = 2;
       sandboxMode = false;
+      lastPaintX = null;
+      lastPaintY = null;
       sim.setActiveSpell(2);
       hud.setActiveSpell(2);
       hud.setSandboxActive(false);
     } else if (code === 'Digit4') {
       activeSpell = 3;
       sandboxMode = false;
+      lastPaintX = null;
+      lastPaintY = null;
       sim.setActiveSpell(3);
       hud.setActiveSpell(3);
       hud.setSandboxActive(false);
     } else if (code === 'KeyB') {
       sandboxMode = !sandboxMode;
+      lastPaintX = null;
+      lastPaintY = null;
       hud.setSandboxActive(sandboxMode);
     } else if (code === 'KeyR') {
-      cavernSeed = (cavernSeed + 7919) >>> 0;
-      sim.initCavern(cavernSeed);
-      sim.setActiveSpell(activeSpell);
-      renderer.uploadStaticBackground(sim);
-      hud.clearReaction(performance.now());
+      resetCavern();
     } else if (code === 'KeyM') {
       const muted = audio.toggleMute();
       hud.setMuted(muted);
@@ -407,6 +479,8 @@ async function bootstrap(): Promise<void> {
     queuedTapCast = false;
     queuedTapPaint = false;
     queuedTapHover = false;
+    lastPaintX = null;
+    lastPaintY = null;
     touchLeft = false;
     touchRight = false;
     touchHover = false;
@@ -417,15 +491,11 @@ async function bootstrap(): Promise<void> {
     hud.setTouchPadVisual(false, false, false);
   };
 
-  window.addEventListener('blur', releaseAllInputs);
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) releaseAllInputs();
-  });
-
   // Main Fixed-Timestep 60Hz Loop + Real Measured Telemetry
   const FIXED_DT = 1000 / 60;
   let lastFrameMs = performance.now();
   let accumulator = 0;
+  let rafId: number | null = null;
 
   let fpsFrames = 0;
   let fpsWindowStart = lastFrameMs;
@@ -460,7 +530,17 @@ async function bootstrap(): Promise<void> {
     }),
   };
 
+  const scheduleFrame = (): void => {
+    if (rafId !== null || document.hidden) return;
+    rafId = requestAnimationFrame(frame);
+  };
+
   const frame = (nowMs: number): void => {
+    rafId = null;
+    if (document.hidden) {
+      return;
+    }
+
     const rawDelta = nowMs - lastFrameMs;
     lastFrameMs = nowMs;
     accumulator += Math.min(rawDelta, 50);
@@ -482,7 +562,16 @@ async function bootstrap(): Promise<void> {
       if (sandboxMode && (pointerDownLeft || pointerDownRight || queuedTapPaint)) {
         const radius = BRUSH_SIZES[brushIndex].radius;
         const mat = pointerDownRight ? MAT.EMPTY : sandboxMaterial;
-        sim.paintMaterial(Math.round(pointerGridX), Math.round(pointerGridY), mat, radius);
+        const fromX = lastPaintX ?? pointerGridX;
+        const fromY = lastPaintY ?? pointerGridY;
+        paintBrushStroke(fromX, fromY, pointerGridX, pointerGridY, mat, radius);
+        if (pointerDownLeft || pointerDownRight) {
+          lastPaintX = pointerGridX;
+          lastPaintY = pointerGridY;
+        } else {
+          lastPaintX = null;
+          lastPaintY = null;
+        }
         queuedTapPaint = false;
       }
 
@@ -490,6 +579,7 @@ async function bootstrap(): Promise<void> {
       sim.step(mask, pointerGridX, pointerGridY);
       const stepMs = performance.now() - t0;
       smoothedWasmMs = smoothedWasmMs * 0.88 + stepMs * 0.12;
+      gridDirty = true;
 
       // Consume simulation events for procedural audio + bottom-left reaction HUD
       const evtCount = Math.min(32, Math.floor(sim.stats[3]));
@@ -504,14 +594,37 @@ async function bootstrap(): Promise<void> {
       accumulator -= FIXED_DT;
     }
 
+    // Immediate tap paint feedback on intermediate 120Hz/144Hz frames
+    if (sandboxMode && queuedTapPaint) {
+      const radius = BRUSH_SIZES[brushIndex].radius;
+      const mat = pointerDownRight ? MAT.EMPTY : sandboxMaterial;
+      const fromX = lastPaintX ?? pointerGridX;
+      const fromY = lastPaintY ?? pointerGridY;
+      paintBrushStroke(fromX, fromY, pointerGridX, pointerGridY, mat, radius);
+      if (pointerDownLeft || pointerDownRight) {
+        lastPaintX = pointerGridX;
+        lastPaintY = pointerGridY;
+      } else {
+        lastPaintX = null;
+        lastPaintY = null;
+      }
+      queuedTapPaint = false;
+    }
+
     // Render Native WebGL2 frame with 2D dynamic lighting & bloom
-    renderer.render(sim, nowMs * 0.001, {
-      x: pointerInside ? pointerGridX : -10,
-      y: pointerInside ? pointerGridY : -10,
-      sandbox: sandboxMode,
-      brushRadius: BRUSH_SIZES[brushIndex].radius,
-      activeSpell,
-    });
+    renderer.render(
+      sim,
+      nowMs * 0.001,
+      {
+        x: pointerInside ? pointerGridX : -10,
+        y: pointerInside ? pointerGridY : -10,
+        sandbox: sandboxMode,
+        brushRadius: BRUSH_SIZES[brushIndex].radius,
+        activeSpell,
+      },
+      gridDirty,
+    );
+    gridDirty = false;
 
     // Update HUD state
     hud.updateHp(sim.player[4], sim.player[5]);
@@ -535,10 +648,28 @@ async function bootstrap(): Promise<void> {
       lastTelemetryUpdate = nowMs;
     }
 
-    requestAnimationFrame(frame);
+    scheduleFrame();
   };
 
-  requestAnimationFrame(frame);
+  window.addEventListener('blur', releaseAllInputs);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      releaseAllInputs();
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    } else {
+      const now = performance.now();
+      lastFrameMs = now;
+      accumulator = 0;
+      fpsFrames = 0;
+      fpsWindowStart = now;
+      scheduleFrame();
+    }
+  });
+
+  scheduleFrame();
 }
 
 void bootstrap();

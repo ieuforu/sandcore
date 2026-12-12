@@ -103,7 +103,7 @@ var chunk_active: [CHUNK_COUNT]u8 = @splat(0);
 var chunk_next: [CHUNK_COUNT]u8 = @splat(0);
 
 // BFS scratch queue for rapid electrical conduction burst
-const BFS_CAP: usize = 2048;
+const BFS_CAP: usize = 16384;
 var bfs_queue: [BFS_CAP]u32 = @splat(0);
 var bfs_seen_stamp: [CELL_COUNT]u16 = @splat(0);
 var bfs_stamp_id: u16 = 1;
@@ -1095,11 +1095,9 @@ pub fn electrifyAt(sx: i32, sy: i32, initial_charge: u8) bool {
         const cur_q = charge[cur];
         if (materials[cur] == MAT_WATER) electrified_water_count += 1;
 
-        // Every 6th stride jump slightly wider to cover huge pools quickly
-        const step_len: i32 = if ((head & 3) == 0) 2 else 1;
         for (dirs) |d| {
-            const nx = cx + d[0] * step_len;
-            const ny = cy + d[1] * step_len;
+            const nx = cx + d[0];
+            const ny = cy + d[1];
             if (!inBounds(nx, ny)) continue;
             const nux: usize = @intCast(nx);
             const nuy: usize = @intCast(ny);
@@ -1136,9 +1134,24 @@ pub fn electrifyAt(sx: i32, sy: i32, initial_charge: u8) bool {
             const ex: i32 = @intFromFloat(entities[base + 1]);
             const ey: i32 = @intFromFloat(entities[base + 2] - 5.0);
             if (!inBounds(ex, ey)) continue;
-            const ei = idx(@intCast(ex), @intCast(ey));
-            const foot_i = idx(@intCast(ex), @intCast(@min(@as(i32, GRID_H) - 1, ey + 4)));
-            if (charge[ei] > 16 or charge[foot_i] > 16 or materials[ei] == MAT_WATER) {
+
+            const x0: usize = @intCast(@max(@as(i32, 0), ex - 2));
+            const x1: usize = @intCast(@min(@as(i32, GRID_W) - 1, ex + 2));
+            const y0: usize = @intCast(@max(@as(i32, 0), ey - 2));
+            const y1: usize = @intCast(@min(@as(i32, GRID_H) - 1, ey + 4));
+            var near_charged = false;
+            var ny = y0;
+            while (ny <= y1 and !near_charged) : (ny += 1) {
+                var nx = x0;
+                while (nx <= x1) : (nx += 1) {
+                    if (charge[idx(nx, ny)] > 16) {
+                        near_charged = true;
+                        break;
+                    }
+                }
+            }
+
+            if (near_charged) {
                 addJaggedBolt(@floatFromInt(seed_x), @floatFromInt(seed_y), entities[base + 1], entities[base + 2] - 5.0, 6, 9.0, 1.0, 1.8, true);
                 const shock_dmg: f32 = if (et == ENT_SPIDER) 52.0 else 36.0;
                 entities[base + 5] -= shock_dmg;
@@ -2311,6 +2324,20 @@ fn stepEntities() void {
     }
 }
 
+fn hasClearShot(x0: f32, y0: f32, x1: f32, y1: f32) bool {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const steps: usize = @max(@as(usize, 1), @as(usize, @intFromFloat(@ceil(@max(@abs(dx), @abs(dy))))));
+    for (1..steps) |s| {
+        const t = @as(f32, @floatFromInt(s)) / @as(f32, @floatFromInt(steps));
+        const sx: i32 = @intFromFloat(x0 + dx * t);
+        const sy: i32 = @intFromFloat(y0 + dy * t);
+        if (!inBounds(sx, sy)) return false;
+        if (isHardSolid(materials[idx(@intCast(sx), @intCast(sy))])) return false;
+    }
+    return true;
+}
+
 fn stepProjectiles() void {
     const dt: f32 = 1.0 / 60.0;
 
@@ -2344,166 +2371,225 @@ fn stepProjectiles() void {
             vy += 0.15;
         }
 
-        const nx = x + vx;
-        const ny = y + vy;
-        const ix: i32 = @intFromFloat(nx);
-        const iy: i32 = @intFromFloat(ny);
-
-        if (!inBounds(ix, iy)) {
-            projectiles[base + 7] = 0.0;
-            continue;
-        }
-
-        const hit_m = materials[idx(@intCast(ix), @intCast(iy))];
-
+        // Once-per-tick trail particles before sub-stepping movement
         if (pt == PROJ_SPARK) {
-            // Trail fire pixels
             const tx: i32 = @intFromFloat(x);
             const ty: i32 = @intFromFloat(y);
             if (inBounds(tx, ty) and materials[idx(@intCast(tx), @intCast(ty))] == MAT_EMPTY and (tick_count & 1) == 0) {
                 setCell(@intCast(tx), @intCast(ty), MAT_FIRE, 240, 12 + (randByte() & 15));
             }
-            var hit_ent = false;
-            for (0..MAX_ENTITIES) |es| {
-                const eb = es * ENT_STRIDE;
-                const et = entities[eb + 0];
-                if (et == ENT_NONE or et == ENT_RELIC) continue;
-                const edx = entities[eb + 1] - nx;
-                const edy = (entities[eb + 2] - 6.0) - ny;
-                if (edx * edx + edy * edy < 90.0) {
-                    entities[eb + 5] -= 26.0;
-                    entities[eb + 9] = 0.3;
-                    hit_ent = true;
-                    break;
-                }
-            }
-            if (hit_ent or isSolidForActor(hit_m) or isLiquid(hit_m)) {
-                if (hit_m == MAT_WATER) {
-                    paintMaterial(ix, iy, MAT_STEAM, 4);
-                    pushEvent(EVT_WATER_SPLASH, nx, ny, 0.8);
-                } else {
-                    // Burst of fire & ignite nearby oil/wood/gunpowder
-                    var dy: i32 = -5;
-                    while (dy <= 5) : (dy += 1) {
-                        var dx: i32 = -5;
-                        while (dx <= 5) : (dx += 1) {
-                            if (dx * dx + dy * dy > 25) continue;
-                            const px = ix + dx;
-                            const py = iy + dy;
-                            if (!inBounds(px, py)) continue;
-                            const ux: usize = @intCast(px);
-                            const uy: usize = @intCast(py);
-                            const pm = materials[idx(ux, uy)];
-                            if (pm == MAT_EMPTY) {
-                                if ((randByte() & 1) == 0) setCell(ux, uy, MAT_FIRE, 250, 22 + (randByte() & 23));
-                            } else {
-                                tryIgniteNeighbor(ux, uy, 230);
-                            }
-                        }
-                    }
-                    triggerFlashLight(nx, ny, 1.0, 0.58, 0.16, 1.4);
-                }
-                projectiles[base + 7] = 0.0;
-                continue;
-            }
         } else if (pt == PROJ_BOMB) {
-            // Sputtering fuse sparks
             const fx: i32 = @intFromFloat(x);
             const fy: i32 = @intFromFloat(y - 3.0);
             if (inBounds(fx, fy) and materials[idx(@intCast(fx), @intCast(fy))] == MAT_EMPTY and (tick_count & 1) == 0) {
                 setCell(@intCast(fx), @intCast(fy), MAT_FIRE, 230, 8);
             }
-            // Instant detonate on lava, enemy, or barrel!
-            if (hit_m == MAT_LAVA) {
-                explode(nx, ny, 22, false);
-                projectiles[base + 7] = 0.0;
-                continue;
-            }
-            var hit_target = false;
-            for (0..MAX_ENTITIES) |es| {
-                const eb = es * ENT_STRIDE;
-                const et = entities[eb + 0];
-                if (et == ENT_NONE or et == ENT_RELIC) continue;
-                const edx = entities[eb + 1] - nx;
-                const edy = (entities[eb + 2] - 6.0) - ny;
-                if (edx * edx + edy * edy < 85.0) {
-                    hit_target = true;
-                    break;
-                }
-            }
-            if (hit_target) {
-                explode(nx, ny, 22, false);
-                projectiles[base + 7] = 0.0;
-                continue;
-            }
-            // Bounce off solid terrain
-            if (isSolidForActor(hit_m)) {
-                const hit_x = inBounds(@intFromFloat(x + vx), @intFromFloat(y)) and
-                    isSolidForActor(materials[idx(@intCast(@as(i32, @intFromFloat(x + vx))), @intCast(@as(i32, @intFromFloat(y))))]);
-                const hit_y = inBounds(@intFromFloat(x), @intFromFloat(y + vy)) and
-                    isSolidForActor(materials[idx(@intCast(@as(i32, @intFromFloat(x))), @intCast(@as(i32, @intFromFloat(y + vy))))]);
-                if (hit_x) vx = -vx * 0.52;
-                if (hit_y) {
-                    vy = -vy * 0.48;
-                    vx *= 0.78;
-                }
-                if (!hit_x and !hit_y) {
-                    vx = -vx * 0.5;
-                    vy = -vy * 0.5;
-                }
-                projectiles[base + 3] = vx;
-                projectiles[base + 4] = vy;
-                projectiles[base + 5] = lf;
-                continue;
-            } else if (hit_m == MAT_WATER) {
-                vx *= 0.90;
-                vy *= 0.88;
-            }
-        } else if (pt == PROJ_OIL_FLASK) {
-            if (isSolidForActor(hit_m) or isLiquid(hit_m)) {
-                // Shatter and splash rich puddle of glossy OIL!
-                pushEvent(EVT_OIL_SPLASH, nx, ny, 1.0);
-                var dy: i32 = -8;
-                while (dy <= 6) : (dy += 1) {
-                    var dx: i32 = -9;
-                    while (dx <= 9) : (dx += 1) {
-                        if (dx * dx + dy * dy > 78) continue;
-                        const px = ix + dx;
-                        const py = iy + dy;
-                        if (px < 3 or py < 3 or px >= @as(i32, GRID_W) - 3 or py >= @as(i32, GRID_H) - 3) continue;
-                        const ux: usize = @intCast(px);
-                        const uy: usize = @intCast(py);
-                        const pm = materials[idx(ux, uy)];
-                        if (pm == MAT_EMPTY or pm == MAT_WATER) {
-                            if ((randByte() & 3) != 0) setCellInitial(ux, uy, MAT_OIL);
-                        }
-                    }
-                }
-                projectiles[base + 7] = 0.0;
-                continue;
-            }
         } else if (pt == PROJ_DEBRIS) {
-            // Glowing debris chunk trails fire/smoke and lands as ember or sand
-            if (inBounds(@intFromFloat(x), @intFromFloat(y)) and materials[idx(@intCast(@as(i32, @intFromFloat(x))), @intCast(@as(i32, @intFromFloat(y))))] == MAT_EMPTY and (tick_count & 1) == 0) {
+            const dx_i: i32 = @intFromFloat(x);
+            const dy_i: i32 = @intFromFloat(y);
+            if (inBounds(dx_i, dy_i) and materials[idx(@intCast(dx_i), @intCast(dy_i))] == MAT_EMPTY and (tick_count & 1) == 0) {
                 const trail: u8 = if (projectiles[base + 6] > 0.5) MAT_FIRE else MAT_SMOKE;
-                setCell(@intCast(@as(i32, @intFromFloat(x))), @intCast(@as(i32, @intFromFloat(y))), trail, 180, 14);
-            }
-            if (isSolidForActor(hit_m) or hit_m == MAT_WATER) {
-                const lx: i32 = @intFromFloat(x);
-                const ly: i32 = @intFromFloat(y);
-                if (inBounds(lx, ly) and materials[idx(@intCast(lx), @intCast(ly))] == MAT_EMPTY) {
-                    setCellInitial(@intCast(lx), @intCast(ly), if (projectiles[base + 6] > 0.5) MAT_EMBER else MAT_SAND);
-                }
-                projectiles[base + 7] = 0.0;
-                continue;
+                setCell(@intCast(dx_i), @intCast(dy_i), trail, 180, 14);
             }
         }
 
-        projectiles[base + 1] = nx;
-        projectiles[base + 2] = ny;
-        projectiles[base + 3] = vx;
-        projectiles[base + 4] = vy;
-        projectiles[base + 5] = lf;
+        const steps: usize = @max(@as(usize, 1), @as(usize, @intFromFloat(@ceil(@max(@abs(vx), @abs(vy))))));
+        const step_vx = vx / @as(f32, @floatFromInt(steps));
+        const step_vy = vy / @as(f32, @floatFromInt(steps));
+
+        var cur_x = x;
+        var cur_y = y;
+        var alive = true;
+        var water_dragged = false;
+
+        for (0..steps) |_| {
+            const prev_x = cur_x;
+            const prev_y = cur_y;
+            const nx = cur_x + step_vx;
+            const ny = cur_y + step_vy;
+            const ix: i32 = @intFromFloat(nx);
+            const iy: i32 = @intFromFloat(ny);
+
+            if (!inBounds(ix, iy)) {
+                projectiles[base + 7] = 0.0;
+                alive = false;
+                break;
+            }
+
+            const hit_m = materials[idx(@intCast(ix), @intCast(iy))];
+
+            if (pt == PROJ_SPARK) {
+                const hit_cell = isSolidForActor(hit_m) or isLiquid(hit_m);
+                var hit_ent = false;
+                if (!hit_cell) {
+                    for (0..MAX_ENTITIES) |es| {
+                        const eb = es * ENT_STRIDE;
+                        const et = entities[eb + 0];
+                        if (et == ENT_NONE or et == ENT_RELIC) continue;
+                        const ex = entities[eb + 1];
+                        const ey = entities[eb + 2] - 6.0;
+                        const edx = ex - nx;
+                        const edy = ey - ny;
+                        if (edx * edx + edy * edy < 90.0 and hasClearShot(nx, ny, ex, ey)) {
+                            entities[eb + 5] -= 26.0;
+                            entities[eb + 9] = 0.3;
+                            hit_ent = true;
+                            break;
+                        }
+                    }
+                }
+                if (hit_ent or hit_cell) {
+                    if (hit_m == MAT_WATER) {
+                        var dy: i32 = -4;
+                        while (dy <= 4) : (dy += 1) {
+                            var dx: i32 = -4;
+                            while (dx <= 4) : (dx += 1) {
+                                if (dx * dx + dy * dy > 16) continue;
+                                const px = ix + dx;
+                                const py = iy + dy;
+                                if (!inBounds(px, py)) continue;
+                                const ux: usize = @intCast(px);
+                                const uy: usize = @intCast(py);
+                                const ci = idx(ux, uy);
+                                const pm = materials[ci];
+                                if (pm == MAT_WATER) {
+                                    setCell(ux, uy, MAT_STEAM, 95, 85 + (randByte() & 63));
+                                } else if (pm != MAT_EMPTY and pm != MAT_BEDROCK and pm != MAT_STEAM) {
+                                    if (temp[ci] < 85) {
+                                        temp[ci] = 85;
+                                        wakeCell(ux, uy);
+                                    }
+                                }
+                            }
+                        }
+                        pushEvent(EVT_WATER_SPLASH, nx, ny, 0.8);
+                    } else {
+                        // Burst of fire & ignite nearby oil/wood/gunpowder
+                        var dy: i32 = -5;
+                        while (dy <= 5) : (dy += 1) {
+                            var dx: i32 = -5;
+                            while (dx <= 5) : (dx += 1) {
+                                if (dx * dx + dy * dy > 25) continue;
+                                const px = ix + dx;
+                                const py = iy + dy;
+                                if (!inBounds(px, py)) continue;
+                                const ux: usize = @intCast(px);
+                                const uy: usize = @intCast(py);
+                                const pm = materials[idx(ux, uy)];
+                                if (pm == MAT_EMPTY) {
+                                    if ((randByte() & 1) == 0) setCell(ux, uy, MAT_FIRE, 250, 22 + (randByte() & 23));
+                                } else {
+                                    tryIgniteNeighbor(ux, uy, 230);
+                                }
+                            }
+                        }
+                        triggerFlashLight(nx, ny, 1.0, 0.58, 0.16, 1.4);
+                    }
+                    projectiles[base + 7] = 0.0;
+                    alive = false;
+                    break;
+                }
+            } else if (pt == PROJ_BOMB) {
+                // Instant detonate on lava, enemy, or barrel!
+                if (hit_m == MAT_LAVA) {
+                    explode(nx, ny, 22, false);
+                    projectiles[base + 7] = 0.0;
+                    alive = false;
+                    break;
+                }
+                if (!isSolidForActor(hit_m)) {
+                    var hit_target = false;
+                    for (0..MAX_ENTITIES) |es| {
+                        const eb = es * ENT_STRIDE;
+                        const et = entities[eb + 0];
+                        if (et == ENT_NONE or et == ENT_RELIC) continue;
+                        const ex = entities[eb + 1];
+                        const ey = entities[eb + 2] - 6.0;
+                        const edx = ex - nx;
+                        const edy = ey - ny;
+                        if (edx * edx + edy * edy < 85.0 and hasClearShot(nx, ny, ex, ey)) {
+                            hit_target = true;
+                            break;
+                        }
+                    }
+                    if (hit_target) {
+                        explode(nx, ny, 22, false);
+                        projectiles[base + 7] = 0.0;
+                        alive = false;
+                        break;
+                    }
+                }
+                // Bounce off solid terrain
+                if (isSolidForActor(hit_m)) {
+                    const prev_ix: i32 = @intFromFloat(prev_x);
+                    const prev_iy: i32 = @intFromFloat(prev_y);
+                    const hit_x = inBounds(ix, prev_iy) and
+                        isSolidForActor(materials[idx(@intCast(ix), @intCast(prev_iy))]);
+                    const hit_y = inBounds(prev_ix, iy) and
+                        isSolidForActor(materials[idx(@intCast(prev_ix), @intCast(iy))]);
+                    if (hit_x) vx = -vx * 0.52;
+                    if (hit_y) {
+                        vy = -vy * 0.48;
+                        vx *= 0.78;
+                    }
+                    if (!hit_x and !hit_y) {
+                        vx = -vx * 0.5;
+                        vy = -vy * 0.5;
+                    }
+                    break;
+                } else if (hit_m == MAT_WATER and !water_dragged) {
+                    water_dragged = true;
+                    vx *= 0.90;
+                    vy *= 0.88;
+                }
+            } else if (pt == PROJ_OIL_FLASK) {
+                if (isSolidForActor(hit_m) or isLiquid(hit_m)) {
+                    // Shatter and splash rich puddle of glossy OIL!
+                    pushEvent(EVT_OIL_SPLASH, nx, ny, 1.0);
+                    var dy: i32 = -8;
+                    while (dy <= 6) : (dy += 1) {
+                        var dx: i32 = -9;
+                        while (dx <= 9) : (dx += 1) {
+                            if (dx * dx + dy * dy > 78) continue;
+                            const px = ix + dx;
+                            const py = iy + dy;
+                            if (px < 3 or py < 3 or px >= @as(i32, GRID_W) - 3 or py >= @as(i32, GRID_H) - 3) continue;
+                            const ux: usize = @intCast(px);
+                            const uy: usize = @intCast(py);
+                            const pm = materials[idx(ux, uy)];
+                            if (pm == MAT_EMPTY or pm == MAT_WATER) {
+                                if ((randByte() & 3) != 0) setCellInitial(ux, uy, MAT_OIL);
+                            }
+                        }
+                    }
+                    projectiles[base + 7] = 0.0;
+                    alive = false;
+                    break;
+                }
+            } else if (pt == PROJ_DEBRIS) {
+                if (isSolidForActor(hit_m) or hit_m == MAT_WATER) {
+                    const lx: i32 = @intFromFloat(prev_x);
+                    const ly: i32 = @intFromFloat(prev_y);
+                    if (inBounds(lx, ly) and materials[idx(@intCast(lx), @intCast(ly))] == MAT_EMPTY) {
+                        setCellInitial(@intCast(lx), @intCast(ly), if (projectiles[base + 6] > 0.5) MAT_EMBER else MAT_SAND);
+                    }
+                    projectiles[base + 7] = 0.0;
+                    alive = false;
+                    break;
+                }
+            }
+
+            cur_x = nx;
+            cur_y = ny;
+        }
+
+        if (alive) {
+            projectiles[base + 1] = cur_x;
+            projectiles[base + 2] = cur_y;
+            projectiles[base + 3] = vx;
+            projectiles[base + 4] = vy;
+            projectiles[base + 5] = lf;
+        }
     }
 }
 
@@ -2943,4 +3029,100 @@ test "cavern stays calm for 180 ticks without premature oil or wood ignition" {
         }
     }
     try testing.expect(oil_cells >= 180);
+}
+
+test "PROJ_SPARK hitting water converts water to steam while keeping stone and metal intact" {
+    const testing = @import("std").testing;
+    clearTestWorld();
+
+    // Shallow basin floor of MAT_STONE + MAT_METAL pipe rim under/beside MAT_WATER
+    fillRectMat(50, 101, 70, 105, MAT_STONE);
+    fillRectMat(58, 98, 63, 101, MAT_METAL);
+    fillRectMat(52, 99, 58, 101, MAT_WATER);
+    fillRectMat(58, 97, 64, 98, MAT_WATER);
+
+    var stone_before: usize = 0;
+    var metal_before: usize = 0;
+    for (45..75) |x| {
+        for (92..108) |y| {
+            const m = materials[idx(x, y)];
+            if (m == MAT_STONE) stone_before += 1;
+            if (m == MAT_METAL) metal_before += 1;
+        }
+    }
+
+    // Fire PROJ_SPARK downward into the water right at the stone/metal junction
+    spawnProjectile(PROJ_SPARK, 57.0, 96.0, 0.0, 4.2, 1.0, 0.0);
+    stepProjectiles();
+
+    try testing.expectEqual(@as(f32, 0.0), projectiles[7]);
+
+    var stone_after: usize = 0;
+    var metal_after: usize = 0;
+    var steam_after: usize = 0;
+    for (45..75) |x| {
+        for (92..108) |y| {
+            const m = materials[idx(x, y)];
+            if (m == MAT_STONE) stone_after += 1;
+            if (m == MAT_METAL) metal_after += 1;
+            if (m == MAT_STEAM) steam_after += 1;
+        }
+    }
+
+    try testing.expect(steam_after >= 6);
+    try testing.expectEqual(stone_before, stone_after);
+    try testing.expectEqual(metal_before, metal_after);
+}
+
+test "electrifyAt shocks enemy in connected pool without damaging enemy in disconnected water pool" {
+    const testing = @import("std").testing;
+    clearTestWorld();
+
+    // Pool A (x=30..60, y=120..126) and Pool B (x=62..92, y=120..126) separated by stone wall at x=60..62
+    fillRectMat(28, 126, 94, 130, MAT_STONE);
+    fillRectMat(28, 118, 30, 126, MAT_STONE);
+    fillRectMat(60, 116, 62, 126, MAT_STONE);
+    fillRectMat(92, 118, 94, 126, MAT_STONE);
+    fillRectMat(30, 120, 60, 126, MAT_WATER);
+    fillRectMat(62, 120, 92, 126, MAT_WATER);
+
+    // Enemy 0 in Pool A, Enemy 1 in disconnected Pool B
+    spawnEntity(ENT_SLIME, 45.0, 125.0, 65.0, 1.0);
+    spawnEntity(ENT_SLIME, 77.0, 125.0, 65.0, -1.0);
+
+    const ok = electrifyAt(35, 122, 255);
+    try testing.expect(ok);
+
+    // Pool A enemy must be shocked; Pool B must stay uncharged and its enemy unharmed
+    try testing.expect(entities[0 * ENT_STRIDE + 5] < 65.0);
+    try testing.expectEqual(@as(u8, 0), charge[idx(77, 122)]);
+    try testing.expectEqual(@as(f32, 65.0), entities[1 * ENT_STRIDE + 5]);
+}
+
+test "fast PROJ_SPARK collides with 2px-wide vertical MAT_WOOD barrier instead of tunneling" {
+    const testing = @import("std").testing;
+    clearTestWorld();
+
+    // 2px-wide vertical wooden barrier at x=103..105
+    fillRectMat(103, 80, 105, 120, MAT_WOOD);
+    // Enemy behind the barrier that would be hit if spark tunneled past x=104
+    spawnEntity(ENT_SPIDER, 112.0, 106.0, 75.0, -1.0);
+
+    // Spawn fast PROJ_SPARK (vx = 5.2) just left of the 2px barrier
+    spawnProjectile(PROJ_SPARK, 100.0, 100.0, 5.2, 0.0, 1.0, 0.0);
+    stepProjectiles();
+
+    // Must collide with the barrier on the first tick and never damage the spider behind it
+    try testing.expectEqual(@as(f32, 0.0), projectiles[7]);
+    try testing.expectEqual(@as(f32, 75.0), entities[0 * ENT_STRIDE + 5]);
+
+    var heated_wood: usize = 0;
+    for (103..105) |x| {
+        for (95..106) |y| {
+            if (materials[idx(x, y)] == MAT_WOOD and temp[idx(x, y)] >= 130) {
+                heated_wood += 1;
+            }
+        }
+    }
+    try testing.expect(heated_wood > 0);
 }

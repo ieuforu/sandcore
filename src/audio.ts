@@ -22,8 +22,8 @@ export class ProceduralAudio {
       this.ctx = new AudioCtx();
       this.noiseBuffer = this.createNoiseBuffer(this.ctx);
     }
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+    if (this.ctx.state !== 'running') {
+      void this.ctx.resume().catch(() => {});
     }
   }
 
@@ -39,7 +39,7 @@ export class ProceduralAudio {
 
   playEvent(code: number, intensity = 1.0): void {
     if (this.muted || !this.ctx || !this.noiseBuffer) return;
-    if (this.ctx.state === 'suspended') return;
+    if (this.ctx.state !== 'running') return;
 
     const nowMs = performance.now();
     const prev = this.lastPlayed.get(code) ?? 0;
